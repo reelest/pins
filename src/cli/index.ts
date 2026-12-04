@@ -21,7 +21,7 @@ const USAGE = `usage:
   pins capture <route> <selector> [--viewport WxH]
   pins auth <token> "<name>"
   pins comment <auth_id> (--thread <cid> | --pin <data>) "<text>"
-  pins update <auth_id> <pin_id> --status open|resolved ["<note>"]
+  pins update <auth_id> <pin_id> --status open|acknowledged|resolved ["<note>"]
   pins update <auth_id> --comment <cid> "<text>"
   pins screenshot <pin_id> page|component`;
 
@@ -204,7 +204,7 @@ async function main(argv: string[]): Promise<number> {
 
     case 'next': {
       const auth = need(pos[0], 'auth_id');
-      const cursor = flag(flags, 'cursor');
+      let cursor = flag(flags, 'cursor');
       for (;;) {
         const events = await openEventStream(cfg.server, auth);
         let res: { cursor: string; pin: Pin } | undefined;
@@ -218,6 +218,7 @@ async function main(argv: string[]): Promise<number> {
         if (!res) {
           const changed = await waitForChange(events);
           await closeEventStream(events);
+          if (changed) cursor = undefined;
           if (!changed) await sleep(1000);
           continue;
         }
@@ -292,8 +293,10 @@ async function main(argv: string[]): Promise<number> {
         print(res);
         return 0;
       }
-      const status = need(flag(flags, 'status'), '--status open|resolved');
-      if (status !== 'open' && status !== 'resolved') throw new UsageError('--status must be open or resolved');
+      const status = need(flag(flags, 'status'), '--status open|acknowledged|resolved');
+      if (status !== 'open' && status !== 'acknowledged' && status !== 'resolved') {
+        throw new UsageError('--status must be open, acknowledged or resolved');
+      }
       const pinId = need(pos[1], 'pin id');
       const res = must(await api.request<Pin>(
         'PATCH', `/api/pins/${encodeURIComponent(pinId)}`, auth, { status, note: pos[2] },

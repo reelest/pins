@@ -44,9 +44,9 @@ export function qualifiesFor(pin: Pin, userId: number): boolean {
   );
 }
 
-/** A resolved pin reopens when something new is written to it. */
+/** New activity returns acknowledged or resolved pins to the open queue. */
 export function reopen(pin: Pin): void {
-  if (pin.status === 'resolved') {
+  if (pin.status !== 'open') {
     pin.status = 'open';
     delete pin.resolved;
   }

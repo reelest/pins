@@ -4,10 +4,15 @@ import { checkPin } from '../core/matcher';
 import { runCaptureHooks, runRestoreHooks, stateMarkers, type CaptureContext } from '../core/plugins';
 import { normalizeRoute, routeScore } from '../core/route';
 import { isUnread, markRead } from '../core/state';
-import type { Comment as PinComment, Edit, Pin, PinData, Rect } from '../core/types';
+import type { Comment as PinComment, Edit, Pin, PinData, PinStatus, Rect } from '../core/types';
+
+export type NavigationType = 'server-side' | 'client-side' | 'none';
+export type NavigationMode = 'auto' | 'screen' | 'manual';
 
 export interface OverlayOptions {
   server: string;
+  navigateType?: NavigationType;
+  navigateMode?: NavigationMode;
   doc?: Document;
   win?: Window;
   /** Per-tab token storage. Default sessionStorage. */
@@ -122,7 +127,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function toolbarIcon(doc: Document, name: 'select' | 'lasso' | 'comment' | 'list' | 'refresh' | 'share' | 'edit' | 'drag' | 'theme-dark' | 'theme-light' | 'switch-room' | 'chevron-left' | 'chevron-right'): SVGSVGElement {
+function toolbarIcon(doc: Document, name: 'select' | 'lasso' | 'comment' | 'list' | 'refresh' | 'share' | 'edit' | 'drag' | 'hide' | 'theme-dark' | 'theme-light' | 'switch-room' | 'chevron-left' | 'chevron-right'): SVGSVGElement {
   const shapes: Record<typeof name, string> = {
     select: 'M5 3l14 11-7 .7-3.5 6.3L5 3z',
     lasso: 'M4 5.5h16v13H4z M8 9h8v6H8z',
@@ -132,6 +137,7 @@ function toolbarIcon(doc: Document, name: 'select' | 'lasso' | 'comment' | 'list
     share: 'M12 15V3m0 0L7 8m5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6',
     edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z',
     drag: 'M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01',
+    hide: 'M18 6 6 18M6 6l12 12',
     'theme-dark': 'M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z',
     'theme-light': 'M12 3v2m0 14v2M5.64 5.64l1.42 1.42m9.88 9.88 1.42 1.42M3 12h2m14 0h2M5.64 18.36l1.42-1.42m9.88-9.88 1.42-1.42M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
     'switch-room': 'M10 17l5-5-5-5m5 5H3M21 19V5a2 2 0 0 0-2-2h-6v18h6a2 2 0 0 0 2-2Z',
@@ -208,6 +214,7 @@ const CSS = `
 #pins-root .pins-row-title { flex: 1; color: #18181b; font-size: 14px; font-weight: 600; }
 #pins-root .pins-pill { border-radius: 999px; padding: 3px 8px; background: #f4f4f5; color: #52525b; font-size: 11px; font-weight: 600; }
 #pins-root .pins-pill.open { background: #fff7ed; color: #9a3412; }
+#pins-root .pins-pill.acknowledged { background: #dbeafe; color: #1d4ed8; }
 #pins-root .pins-pill.resolved { background: #f4f4f5; color: #52525b; }
 #pins-root .pins-pill.stale { background: #ffe4e6; color: #9f1239; }
 #pins-root .pins-row-preview { margin: 11px 0 0 36px; color: #52525b; font-size: 13px; line-height: 1.5; }
@@ -219,6 +226,9 @@ const CSS = `
 #pins-root .pins-row-main { display: block; width: 100%; padding: 0; text-align: left; background: transparent; border: 0; cursor: pointer; }
 #pins-root .pins-row-main:focus-visible { border-radius: 6px; }
 #pins-root .pins-list-comments { margin: 10px 0 0 36px; padding-top: 8px; border-top: 1px solid #f4f4f5; }
+#pins-root .pins-list-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: -8px 0 14px; }
+#pins-root .pins-list-control { display: grid; min-width: 0; gap: 4px; color: #71717a; font-size: 11px; font-weight: 600; }
+#pins-root .pins-list-control select { width: 100%; min-width: 0; height: 34px; padding: 5px 7px; color: #27272a; background: #fff; border: 1px solid #e4e4e7; border-radius: 7px; font-size: 12px; }
 #pins-root .pins-list-comment { margin-top: 8px; padding-left: 10px; border-left: 2px solid #e4e4e7; }
 #pins-root .pins-list-comment.reply { margin-left: 12px; }
 #pins-root .pins-list-meta { display: flex; align-items: center; gap: 7px; color: #71717a; font-size: 11px; }
@@ -227,10 +237,15 @@ const CSS = `
 #pins-root .pins-view-more { margin-top: 8px; padding-left: 0; font-size: 12px; }
 #pins-root .pins-panel-actions { display: flex; justify-content: space-between; align-items: center; margin: -10px 0 18px; }
 #pins-root .pins-details { margin: 0 0 24px; padding: 16px; background: #fafafa; border: 1px solid #e4e4e7; border-radius: 10px; }
+#pins-root .pins-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
 #pins-root .pins-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin: 14px 0 18px; }
 #pins-root .pins-detail-grid > div { min-width: 0; }
 #pins-root .pins-detail-grid dt { margin-bottom: 3px; color: #71717a; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 #pins-root .pins-detail-grid dd { margin: 0; color: #27272a; font-size: 13px; overflow-wrap: anywhere; }
+#pins-root .pins-anchor-control { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; padding: 12px; border: 1px solid #fbbf24; border-radius: 8px; background: #fffbeb; color: #713f12; font-size: 12px; }
+#pins-root .pins-anchor-control strong { display: block; margin-bottom: 3px; color: #713f12; font-size: 12px; }
+#pins-root.pins-theme-dark .pins-anchor-control { border-color: #854d0e; background: #422006; color: #fde68a; }
+#pins-root.pins-theme-dark .pins-anchor-control strong { color: #fde68a; }
 #pins-root .pins-empty { margin-top: 16px; padding: 28px 18px; border: 1px dashed #d4d4d8; border-radius: 10px; color: #71717a; font-size: 14px; line-height: 1.6; text-align: center; }
 #pins-root .pins-section-title { margin: 0 0 12px; color: #18181b; font-size: 14px; font-weight: 650; }
 #pins-root .pins-thread-title { margin-top: 6px; }
@@ -332,14 +347,18 @@ const CSS = `
 #pins-root.pins-theme-dark .pins-reply-hint,
 #pins-root.pins-theme-dark .pins-edit { background: #202024; border-color: #3f3f46; color: #e4e4e7; }
 #pins-root.pins-theme-dark .pins-row:hover { background: #27272a; border-color: #71717a; }
+#pins-root.pins-theme-dark .pins-detail-actions .pins-btn { background: #27272a; color: #e4e4e7; border-color: #3f3f46; }
 #pins-root.pins-theme-dark .pins-c,
 #pins-root.pins-theme-dark .pins-list-comments { border-color: #3f3f46; }
+#pins-root.pins-theme-dark .pins-list-control { color: #a1a1aa; }
+#pins-root.pins-theme-dark .pins-list-control select { color: #e4e4e7; background: #18181b; border-color: #3f3f46; }
 #pins-root.pins-theme-dark .pins-list-comment,
 #pins-root.pins-theme-dark .pins-c.reply { border-left-color: #52525b; }
 #pins-root.pins-theme-dark .pins-row-index,
 #pins-root.pins-theme-dark .pins-pill,
 #pins-root.pins-theme-dark .pins-pill.resolved { background: #3f3f46; color: #e4e4e7; }
 #pins-root.pins-theme-dark .pins-pill.open { background: #431407; color: #fdba74; }
+#pins-root.pins-theme-dark .pins-pill.acknowledged { background: #172554; color: #93c5fd; }
 #pins-root.pins-theme-dark .pins-pill.stale { background: #4c0519; color: #fda4af; }
 #pins-root.pins-theme-dark .pins-empty { border-color: #52525b; color: #a1a1aa; }
 #pins-root.pins-theme-dark .pins-shot img { background: #09090b; }
@@ -367,6 +386,8 @@ html.pins-lasso-drag body *:not(#pins-root):not(#pins-root *) { cursor: grabbing
   #pins-root .pins-panel { width: 100vw; border-radius: 0; padding: 20px; }
   #pins-root .pins-panel.pins-list-panel { top: 8px; right: auto; left: 8px; bottom: auto; width: calc(100vw - 16px); height: min(76dvh, calc(100dvh - 16px)); min-width: 0; min-height: 220px; border-radius: 12px; }
   #pins-root .pins-panel.pins-panel-dialog { top: 50%; right: auto; left: 50%; width: calc(100vw - 24px); max-height: calc(100dvh - 32px); border-radius: 14px; padding: 20px; }
+  #pins-root .pins-list-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #pins-root .pins-list-control:last-child { grid-column: 1 / -1; }
   #pins-root .pins-head { top: -20px; margin: -20px -20px 16px; padding: 16px 20px 14px; }
   #pins-root .pins-panel-dialog .pins-head { top: -20px; margin: -20px -20px 16px; }
   #pins-root .pins-format-toolbar { width: min(238px, calc(100vw - 24px)); }
@@ -379,6 +400,12 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   const doc = opts.doc ?? document;
   const win = opts.win ?? window;
   const server = opts.server.replace(/\/$/, '');
+  const navigateType: NavigationType = ['server-side', 'client-side', 'none'].includes(opts.navigateType ?? '')
+    ? opts.navigateType as NavigationType
+    : 'none';
+  const navigateMode: NavigationMode = ['auto', 'screen', 'manual'].includes(opts.navigateMode ?? '')
+    ? opts.navigateMode as NavigationMode
+    : 'auto';
   const doFetch = opts.fetch ?? fetch;
   const tabStore = opts.storage ?? win.sessionStorage;
   const localStore = opts.local ?? win.sessionStorage;
@@ -398,6 +425,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   const params = new URLSearchParams(win.location.search);
   const queryToolbar = params.get('toolbar');
   const autofocusPinId = params.get('pin');
+  const autofocusView = params.get('view') === 'true';
   const freshToken = hashToolbar && hashToolbar !== 'true' && hashToolbar !== 'false' ? hashToolbar : undefined;
   const explicitlyOff = hashToolbar === 'false' || queryToolbar === 'false';
   const explicitlyOn = !!freshToken || hashToolbar === 'true' || queryToolbar === 'true';
@@ -514,6 +542,10 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   let members: Member[] = [];
   let placed: Placed[] = [];
   let stale: Pin[] = [];
+  let listStatusFilter: 'all' | PinStatus = 'all';
+  let listAttentionFilter: 'all' | 'unread' | 'stale' = 'all';
+  let listSort: 'newest' | 'oldest' | 'updated' = 'newest';
+  let listScrollPosition = 0;
   let mode: Mode = 'off';
   let composing = false;
   let busy = false;
@@ -553,6 +585,9 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   const layer = h(doc, 'div', { class: 'pins-layer' });
   const scrim = h(doc, 'button', { class: 'pins-scrim', type: 'button', 'aria-label': 'Close comment dialog', hidden: '', onclick: () => { if (panel.classList.contains('pins-panel-dialog')) closePanel(); } });
   const panel = h(doc, 'div', { class: 'pins-panel', role: 'dialog', 'aria-modal': 'false', hidden: '' });
+  panel.addEventListener('scroll', () => {
+    if (panel.classList.contains('pins-list-panel')) listScrollPosition = panel.scrollTop;
+  });
   const box = h(doc, 'div', { class: 'pins-box', hidden: '' });
   const root = h(doc, 'div', { id: 'pins-root' }, bar, layer, scrim, panel, box);
   root.classList.toggle('pins-theme-dark', darkMode);
@@ -681,6 +716,14 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
       themeButton.replaceChildren(toolbarIcon(doc, darkMode ? 'theme-light' : 'theme-dark'));
     },
   }, toolbarIcon(doc, darkMode ? 'theme-light' : 'theme-dark'));
+  const hideButton = h(doc, 'button', {
+    class: 'pins-tool-btn', type: 'button', title: 'Hide Pins toolbar', 'aria-label': 'Hide Pins toolbar',
+    onclick: () => {
+      toolbarStore.setItem(toolbarKey, 'false');
+      updateToolbarUrl(false);
+      root.hidden = true;
+    },
+  }, toolbarIcon(doc, 'hide'));
   const previousPinButton = h(doc, 'button', {
     class: 'pins-tool-btn', type: 'button', title: 'Previous pin', 'aria-label': 'Previous pin',
     onclick: () => navigatePin(-1),
@@ -716,7 +759,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   }
   function startListPanelDrag(event: PointerEvent): void {
     const target = event.target as Element | null;
-    if (event.button !== 0 || target?.closest('button, input, textarea, a')) return;
+    if (event.button !== 0 || target?.closest('button, input, textarea, select, a')) return;
     event.preventDefault();
     const rect = panel.getBoundingClientRect();
     panel.style.left = `${rect.left}px`;
@@ -833,6 +876,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     refreshButton,
     pinNavigator,
     themeButton,
+    hideButton,
   );
   doc.head.append(style);
   doc.body.append(root);
@@ -936,7 +980,56 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     return { kind: 'screen', pinId: pin.id };
   }
 
+  function focusAfterClientNavigation(pinId: string, openDetails: boolean): void {
+    let attempts = 0;
+    const retry = async (): Promise<void> => {
+      if (busy) {
+        if (attempts++ < 20) win.setTimeout(() => void retry(), 250);
+        return;
+      }
+      await rescan();
+      const pin = pins.find(candidate => candidate.id === pinId);
+      const onRoute = pin && routeScore(pin.route, normalizeRoute(win.location.href)) > 0;
+      const matched = pin?.kind === 'screen' || placed.some(item => item.pin.id === pinId);
+      if (pin && onRoute && matched) {
+        if (openDetails) {
+          showThread(pin);
+          revealPin(pin);
+          showSelectionToolbar(targetForPin(pin), true);
+        } else handlePinMarker(pin);
+        return;
+      }
+      if (attempts++ < 20) win.setTimeout(() => void retry(), 250);
+    };
+    win.setTimeout(() => void retry(), 0);
+  }
+
+  function navigateToPin(pin: Pin, manual = false, openDetails = false): boolean {
+    if (routeScore(pin.route, normalizeRoute(win.location.href)) > 0 || navigateType === 'none') return false;
+    const allowed = manual
+      ? navigateMode === 'manual'
+      : navigateMode === 'auto' || (navigateMode === 'screen' && pin.kind === 'screen');
+    if (!allowed) return false;
+    const target = new URL(pin.route, win.location.href);
+    if (target.origin !== win.location.origin) return false;
+    target.searchParams.set('toolbar', 'true');
+    target.searchParams.set('pin', pin.id);
+    if (openDetails) target.searchParams.set('view', 'true');
+    else target.searchParams.delete('view');
+    if (navigateType === 'server-side') {
+      win.location.assign(target.href);
+    } else {
+      win.history.pushState(null, '', target.pathname + target.search + target.hash);
+      const event = doc.createEvent('Event');
+      event.initEvent('popstate', false, false);
+      win.dispatchEvent(event);
+      focusAfterClientNavigation(pin.id, openDetails);
+    }
+    return true;
+  }
+
   function handlePinMarker(pin: Pin): void {
+    if (pin.kind === 'screen' && routeScore(pin.route, normalizeRoute(win.location.href)) === 0) return;
     activeToolbarPinId = pin.id;
     const preservePanel = !panel.hidden;
     const listIsOpen = preservePanel && panel.classList.contains('pins-list-panel');
@@ -973,6 +1066,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
       const here = normalizeRoute(win.location.href);
       for (const pin of pins) {
         const onThisRoute = routeScore(pin.route, here) > 0;
+        if (pin.kind === 'screen' && !onThisRoute) continue;
         if (onThisRoute) {
           await runRestoreHooks({ type: pin.restore?.type ?? 'none', data: pin.restore?.data, markers: stateMarkers(pin) });
         }
@@ -984,12 +1078,6 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
         const els = elementsOf(pin, res);
         if (pin.kind === 'element' && els[0]) {
           applyEdits(pin, els[0]);
-          try {
-            // `stale` is false only when both configured B and S thresholds pass.
-            await recaptureMatchedElement(pin, els[0]);
-          } catch (err) {
-            console.warn('pins: recapture failed', err);
-          }
         }
         placed.push({ pin, els });
       }
@@ -1061,7 +1149,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   }
 
   // ---- threads and lists ----
-  async function updatePinStatus(pin: Pin, status: 'open' | 'resolved', returnToList = false): Promise<void> {
+  async function updatePinStatus(pin: Pin, status: PinStatus, returnToList = false): Promise<void> {
     if (!(await ensureMe())) return;
     try {
       await call('PATCH', `/api/pins/${pin.id}`, { status });
@@ -1075,6 +1163,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   }
 
   function showThread(pin: Pin): void {
+    if (panel.classList.contains('pins-list-panel')) listScrollPosition = panel.scrollTop;
     activeToolbarPinId = pin.id;
     setStatus(summary());
     if (cancelActive) cancelActive();
@@ -1122,8 +1211,15 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     }, 'Send');
     const toggle = h(doc, 'button', {
       class: 'pins-btn',
-      onclick: () => void updatePinStatus(pin, pin.status === 'open' ? 'resolved' : 'open'),
-    }, pin.status === 'open' ? 'Mark resolved' : 'Reopen pin');
+      onclick: () => void updatePinStatus(pin, pin.status === 'resolved' ? 'open' : 'resolved'),
+    }, pin.status === 'resolved' ? 'Reopen pin' : 'Mark resolved');
+    const acknowledge = pin.status === 'open'
+      ? h(doc, 'button', { class: 'pins-btn', type: 'button', onclick: () => void updatePinStatus(pin, 'acknowledged') }, 'Acknowledge')
+      : '';
+    const navigateButton = navigateType !== 'none' && navigateMode === 'manual'
+      && routeScore(pin.route, normalizeRoute(win.location.href)) === 0
+      ? h(doc, 'button', { class: 'pins-btn', type: 'button', onclick: () => { navigateToPin(pin, true, true); } }, 'Navigate to screen')
+      : '';
     const capturedBy = sorted[0];
     const metadata = h(doc, 'dl', { class: 'pins-detail-grid' },
       h(doc, 'div', {}, h(doc, 'dt', {}, 'Captured by'), h(doc, 'dd', {}, capturedBy ? `${nameOf(capturedBy.author)} · user ${capturedBy.author}` : 'Unknown')),
@@ -1134,6 +1230,35 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
       h(doc, 'div', {}, h(doc, 'dt', {}, 'Pin ID'), h(doc, 'dd', {}, pin.id)),
       pin.resolved ? h(doc, 'div', {}, h(doc, 'dt', {}, 'Resolved by'), h(doc, 'dd', {}, `${nameOf(pin.resolved.by)} · ${new Date(pin.resolved.at).toLocaleString()}`)) : '',
     );
+    const match = checkPin(doc as unknown as QueryRoot, pin);
+    const anchorCandidate = pin.kind === 'element' && match.B < 0.95 && match.S >= 0.5
+      ? match.candidates[0]?.element as unknown as Element | undefined
+      : undefined;
+    const anchorControl = anchorCandidate
+      ? h(doc, 'div', { class: 'pins-anchor-control' },
+        h(doc, 'div', {},
+          h(doc, 'strong', {}, 'Element match needs an anchor update'),
+          h(doc, 'div', { class: 'pins-format-caption' }, `Match B ${match.B.toFixed(2)} · uniqueness S ${match.S.toFixed(2)}`)),
+        h(doc, 'button', { class: 'pins-btn', type: 'button', onclick: async (event: MouseEvent) => {
+          const button = event.currentTarget as HTMLButtonElement;
+          button.disabled = true;
+          button.textContent = 'Updating…';
+          try {
+            await recaptureMatchedElement(pin, anchorCandidate);
+            await refresh();
+            const fresh = pins.find(candidate => candidate.id === pin.id);
+            if (fresh) {
+              showThread(fresh);
+              revealPin(fresh);
+              setStatus('Element anchor updated.');
+            }
+          } catch (err) {
+            button.disabled = false;
+            button.textContent = 'Update anchor';
+            setStatus(`Could not update anchor: ${(err as Error).message}`);
+          }
+        } }, 'Update anchor'))
+      : '';
     const screenshotItems = screenshotCache.get(pin.id) ?? [];
     const screenshotGallery = h(doc, 'div', { class: 'pins-shot-gallery' }, ...screenshotItems.map(s =>
       h(doc, 'figure', { class: 'pins-shot' }, h(doc, 'img', { src: s.dataUrl, alt: `${s.mode} screenshot of ${pin.route}` }), h(doc, 'figcaption', {}, `${s.mode} · ${new Date(s.created).toLocaleString()}`))));
@@ -1163,6 +1288,8 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     };
     const details = h(doc, 'section', { class: 'pins-details' },
       h(doc, 'h3', { class: 'pins-section-title' }, 'Pin details'), metadata,
+      h(doc, 'div', { class: 'pins-detail-actions' }, acknowledge, toggle, navigateButton),
+      anchorControl,
       h(doc, 'div', { class: 'pins-shot-head' }, h(doc, 'strong', {}, 'Screenshots'), h(doc, 'span', { class: 'pins-format-caption' }, 'Request one from an open tab on this route.')),
       h(doc, 'div', { class: 'pins-actions pins-shot-actions' },
         h(doc, 'button', { class: 'pins-btn', onclick: requestShot('page') }, 'Capture page'),
@@ -1181,7 +1308,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
       details,
       h(doc, 'h3', { class: 'pins-section-title pins-thread-title' }, 'Thread'), thread,
       replyHint, h(doc, 'label', { class: 'pins-section-label' }, 'Add a reply'), ta,
-      h(doc, 'div', { class: 'pins-actions' }, toggle, send),
+      h(doc, 'div', { class: 'pins-actions' }, send),
     );
     win.setTimeout(() => {
       const items = thread.querySelectorAll<HTMLElement>('[data-comment-id]');
@@ -1198,17 +1325,69 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
       cancelActive = undefined;
     }
     activeThreadPinId = null;
-    const rows = pins.map((pin, i) => {
+    const rerender = (control: 'status' | 'attention' | 'sort'): void => {
+      const scrollTop = panel.scrollTop;
+      listScrollPosition = scrollTop;
+      showList(true);
+      panel.scrollTop = scrollTop;
+      panel.querySelector<HTMLSelectElement>(`[data-list-control="${control}"]`)?.focus();
+    };
+    const controls = h(doc, 'div', { class: 'pins-list-controls', role: 'group', 'aria-label': 'Filter and sort issues' },
+      h(doc, 'label', { class: 'pins-list-control' }, h(doc, 'span', {}, 'Status'),
+        h(doc, 'select', { 'aria-label': 'Filter issues by status', 'data-list-control': 'status', onchange: (event: Event) => {
+          listStatusFilter = (event.currentTarget as HTMLSelectElement).value as typeof listStatusFilter;
+          rerender('status');
+        } },
+          h(doc, 'option', { value: 'all', selected: listStatusFilter === 'all' }, 'All'),
+          h(doc, 'option', { value: 'open', selected: listStatusFilter === 'open' }, 'Open'),
+          h(doc, 'option', { value: 'acknowledged', selected: listStatusFilter === 'acknowledged' }, 'Acknowledged'),
+          h(doc, 'option', { value: 'resolved', selected: listStatusFilter === 'resolved' }, 'Resolved'))),
+      h(doc, 'label', { class: 'pins-list-control' }, h(doc, 'span', {}, 'Attention'),
+        h(doc, 'select', { 'aria-label': 'Filter issues by attention', 'data-list-control': 'attention', onchange: (event: Event) => {
+          listAttentionFilter = (event.currentTarget as HTMLSelectElement).value as typeof listAttentionFilter;
+          rerender('attention');
+        } },
+          h(doc, 'option', { value: 'all', selected: listAttentionFilter === 'all' }, 'All issues'),
+          h(doc, 'option', { value: 'unread', selected: listAttentionFilter === 'unread' }, 'Unread'),
+          h(doc, 'option', { value: 'stale', selected: listAttentionFilter === 'stale' }, 'Stale'))),
+      h(doc, 'label', { class: 'pins-list-control' }, h(doc, 'span', {}, 'Sort'),
+        h(doc, 'select', { 'aria-label': 'Sort issues', 'data-list-control': 'sort', onchange: (event: Event) => {
+          listSort = (event.currentTarget as HTMLSelectElement).value as typeof listSort;
+          rerender('sort');
+        } },
+          h(doc, 'option', { value: 'newest', selected: listSort === 'newest' }, 'Newest first'),
+          h(doc, 'option', { value: 'oldest', selected: listSort === 'oldest' }, 'Oldest first'),
+          h(doc, 'option', { value: 'updated', selected: listSort === 'updated' }, 'Recently active'))));
+    const filteredPins = pins.filter(pin => {
+      if (listStatusFilter !== 'all' && pin.status !== listStatusFilter) return false;
+      const unread = me !== null && pin.comments.some(comment => isUnread(comment, me!.userId));
+      const isStale = stale.some(candidate => candidate.id === pin.id);
+      if (listAttentionFilter === 'unread' && !unread) return false;
+      if (listAttentionFilter === 'stale' && !isStale) return false;
+      return true;
+    });
+    filteredPins.sort((a, b) => {
+      const aTime = Date.parse(listSort === 'updated' ? a.updatedAt : a.created);
+      const bTime = Date.parse(listSort === 'updated' ? b.updatedAt : b.created);
+      return (listSort === 'oldest' ? aTime - bTime : bTime - aTime) || a.id.localeCompare(b.id);
+    });
+    const rows = filteredPins.map((pin, i) => {
       const uid = me?.userId;
       const unread = uid === undefined ? 0 : pin.comments.filter(c => isUnread(c, uid)).length;
-      const isStale = stale.includes(pin);
+      const isStale = stale.some(candidate => candidate.id === pin.id);
       const focus = (): void => {
+        if (navigateToPin(pin)) return;
+        if (pin.kind === 'screen' && routeScore(pin.route, normalizeRoute(win.location.href)) === 0) {
+          setStatus(`This screen pin belongs to ${pin.route}.`);
+          return;
+        }
         activeToolbarPinId = pin.id;
         revealPin(pin);
         showSelectionToolbar(targetForPin(pin), true);
         setStatus(summary());
       };
       const view = (): void => {
+        if (navigateToPin(pin, false, true)) return;
         activeToolbarPinId = pin.id;
         showThread(pin);
         revealPin(pin);
@@ -1276,12 +1455,20 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
         commentList,
         h(doc, 'div', { class: 'pins-row-actions' },
           h(doc, 'button', { class: 'pins-link', onclick: view }, 'View'),
-          pin.status === 'open' ? h(doc, 'button', { class: 'pins-link', onclick: () => void updatePinStatus(pin, 'resolved', true) }, 'Mark resolved') : '',
+          pin.status === 'open' ? h(doc, 'button', { class: 'pins-link', onclick: () => void updatePinStatus(pin, 'acknowledged', true) }, 'Acknowledge') : '',
+          pin.status !== 'resolved' ? h(doc, 'button', { class: 'pins-link', onclick: () => void updatePinStatus(pin, 'resolved', true) }, 'Mark resolved') : '',
           h(doc, 'button', { class: 'pins-icon-btn pins-row-share', title: 'Copy a link to this pin', 'aria-label': 'Share pin', onclick: () => void sharePin(pin.id) }, toolbarIcon(doc, 'share'))));
     });
-    openPanel(head('Review pins', true, true), h(doc, 'p', { class: 'pins-dialog-intro pins-list-intro' }, `${pins.length} ${pins.length === 1 ? 'item' : 'items'} · Click an item to focus it; choose View to open its thread.`), ...rows, ...(rows.length ? [] : [h(doc, 'div', { class: 'pins-empty' }, 'Nothing here yet. Select an element or add a page comment to start a review.') ]), h(doc, 'div', { class: 'pins-list-bottom-space', 'aria-hidden': 'true' }));
+    const emptyMessage = pins.length
+      ? 'No issues match these filters.'
+      : 'Nothing here yet. Select an element or add a page comment to start a review.';
+    openPanel(head('Review pins', true, true), controls,
+      h(doc, 'p', { class: 'pins-dialog-intro pins-list-intro' }, `${rows.length} of ${pins.length} ${pins.length === 1 ? 'issue' : 'issues'} · Click an item to focus it; choose View to open its thread.`),
+      ...rows, ...(rows.length ? [] : [h(doc, 'div', { class: 'pins-empty' }, emptyMessage)]),
+      h(doc, 'div', { class: 'pins-list-bottom-space', 'aria-hidden': 'true' }));
     restoreListPanelGeometry();
     clampListPanel(true);
+    panel.scrollTop = listScrollPosition;
   }
 
   // ---- identity ----
@@ -1524,7 +1711,9 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
 
   async function recaptureMatchedElement(pin: Pin, el: Element): Promise<void> {
     const fresh = await capturePin({ kind: 'element', el });
-    const keys: (keyof PinData)[] = ['route', 'browser', 'viewport', 'path', 'full', 'text', 'restore'];
+    // Re-anchoring refreshes the element fingerprint, not the route where the pin was created.
+    fresh.route = pin.route;
+    const keys: (keyof PinData)[] = ['browser', 'viewport', 'path', 'full', 'text', 'restore'];
     if (keys.every(key => JSON.stringify(pin[key]) === JSON.stringify(fresh[key]))) return;
     const saved = await call('PUT', `/api/pins/${encodeURIComponent(pin.id)}/capture`, fresh) as Pin;
     Object.assign(pin, saved);
@@ -1705,13 +1894,25 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     if (autoFocused || !autofocusPinId) return;
     const pin = pins.find(p => p.id === autofocusPinId);
     if (pin) {
+      if (pin.kind === 'screen' && routeScore(pin.route, normalizeRoute(win.location.href)) === 0) return;
       autoFocused = true;
       clearTimeout(autoFocusTimer);
-      handlePinMarker(pin);
+      if (autofocusView) {
+        showThread(pin);
+        revealPin(pin);
+        showSelectionToolbar(targetForPin(pin), true);
+      } else handlePinMarker(pin);
     } else if (retry) {
       void refresh().then(() => {
         const loaded = pins.find(p => p.id === autofocusPinId);
-        if (loaded && !autoFocused) { autoFocused = true; handlePinMarker(loaded); }
+        if (loaded && !autoFocused && (loaded.kind !== 'screen' || routeScore(loaded.route, normalizeRoute(win.location.href)) > 0)) {
+          autoFocused = true;
+          if (autofocusView) {
+            showThread(loaded);
+            revealPin(loaded);
+            showSelectionToolbar(targetForPin(loaded), true);
+          } else handlePinMarker(loaded);
+        }
       });
     }
   };

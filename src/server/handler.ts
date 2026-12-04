@@ -282,7 +282,9 @@ export function createHandler(opts: HandlerOptions): (req: Request) => Promise<R
   async function patchPin(header: string | null, pinId: string, body: Json): Promise<Response> {
     const { roomId, userId } = member(header);
     const status = body.status;
-    if (status !== 'open' && status !== 'resolved') throw new HttpError(400, 'status must be open or resolved');
+    if (status !== 'open' && status !== 'acknowledged' && status !== 'resolved') {
+      throw new HttpError(400, 'status must be open, acknowledged or resolved');
+    }
     const note = typeof body.note === 'string' ? body.note.trim() : '';
     const pin = await store.mutate((db, now) => {
       const room = db.rooms[roomId];
@@ -297,7 +299,8 @@ export function createHandler(opts: HandlerOptions): (req: Request) => Promise<R
         p.status = 'resolved';
         p.resolved = { by: userId, at: now };
       } else {
-        reopen(p);
+        p.status = status;
+        delete p.resolved;
       }
       return p;
     });

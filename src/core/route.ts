@@ -5,16 +5,18 @@ export function routeKey(route: string): string {
   return route.split('/').map(s => (/^\d+$/.test(s) || GUID.test(s) ? '*' : s)).join('/');
 }
 
-/** 2 for an exact match, 1 for a wildcard match, 0 otherwise. Used for ranking only. */
+/** 2 for an exact match, 1 for a wildcard match, 0 otherwise. */
 export function routeScore(pinRoute: string, route: string): number {
   if (pinRoute === route) return 2;
   return routeKey(pinRoute) === routeKey(route) ? 1 : 0;
 }
 
-/** Removes the toolbar token before a route is stored. */
+/** Removes Pins-only URL parameters before a route is stored or compared. */
 export function normalizeRoute(href: string): string {
   const url = new URL(href, 'http://local');
   url.searchParams.delete('toolbar');
+  url.searchParams.delete('pin');
+  url.searchParams.delete('view');
   const query = url.searchParams.toString();
   return url.pathname + (query ? `?${query}` : '');
 }

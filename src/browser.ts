@@ -5,7 +5,7 @@ import { checkPin, summarize } from './core/matcher';
 import { registerPlugin, runRestoreHooks, stateMarkers } from './core/plugins';
 import { normalizeRoute, routeScore } from './core/route';
 import type { Pin, Viewport } from './core/types';
-import { mountOverlay } from './overlay/overlay';
+import { mountOverlay, type NavigationMode, type NavigationType } from './overlay/overlay';
 
 /** Captures the one element matching `selector`. Throws unless it matches exactly one. */
 export function captureBySelector(root: Document, selector: string, meta: { route: string; viewport: Viewport }) {
@@ -36,8 +36,16 @@ const api = {
 
 (globalThis as unknown as { Pins: typeof api }).Pins = api;
 
-// Mount the reviewer toolbar only when a site loads this script with data-server.
+// Use data-server when configured, otherwise use the host that served pins.js.
 const current = typeof document !== 'undefined' ? (document.currentScript as HTMLScriptElement | null) : null;
-if (current?.dataset.server) {
-  mountOverlay({ server: current.dataset.server }).catch(err => console.error('pins: overlay failed', err));
+if (current) {
+  const server = current.dataset.server || (current.src ? new URL(current.src, current.ownerDocument.baseURI).origin : '');
+  const type = current.dataset.navigateType ?? current.getAttribute('navigate-type') ?? undefined;
+  const mode = current.dataset.navigateMode ?? current.getAttribute('navigate-mode') ?? undefined;
+  const navigateType = ['server-side', 'client-side', 'none'].includes(type ?? '') ? type as NavigationType : 'none';
+  const navigateMode = ['auto', 'screen', 'manual'].includes(mode ?? '') ? mode as NavigationMode : 'auto';
+  if (server) {
+    mountOverlay({ server, navigateType, navigateMode })
+      .catch(err => console.error('pins: overlay failed', err));
+  }
 }

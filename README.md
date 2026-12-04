@@ -60,10 +60,12 @@ pins show <pin_id>                # print local pin JSON
 pins next "$AUTH_ID"              # background agent: wait for unread activity
 pins check <pin_id>               # sync and match against the configured site
 pins comment "$AUTH_ID" --thread <comment_id> "Looks good"
-pins update "$AUTH_ID" <pin_id> --status resolved
+pins update "$AUTH_ID" <pin_id> --status acknowledged
 ```
 
 `pins list` and `pins show` are local-only. Interactive agents such as Codex can use `pins list --sync --as "$AUTH_ID"` for an on-demand check; it syncs and marks comments delivered to that member as read. Background agents with task notifications should use `pins next "$AUTH_ID"`, which waits indefinitely for new eligible activity and returns the pin to the waiting task. `pins sync` uses the configured room token without marking comments read. Each member has independent read state. The project `.pins/` directory is gitignored by default; commit it when review history should be versioned.
+
+Pin statuses are `open`, `acknowledged`, and `resolved`. Agents can set a status in the detail screen or with `pins update`; new comments, including nested replies, reopen acknowledged or resolved pins. `pins next` watches for unread thread activity. If started with a pagination cursor, it drops that cursor after an event so a new reply on an older pin is not skipped.
 
 ## Storage and deployment
 
@@ -117,10 +119,16 @@ To publish the CLI and browser SDK together, install `@reelest/pins` or use its 
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/@reelest/pins@0.2.1/dist/pins.js"
-        data-server="https://pins.example.com"></script>
+        data-server="https://pins.example.com"
+        data-navigate-type="server-side"
+        data-navigate-mode="auto"></script>
 ```
 
 The bundle is also available through UNPKG at `https://unpkg.com/@reelest/pins@0.2.1/dist/pins.js`. Pin an explicit package version in production. Publishing to npm does not automatically add the package to cdnjs; cdnjs has a separate package submission process.
+
+### Cross-route navigation
+
+Screen pins appear only on their captured route (including integer and GUID wildcard matches). Configure navigation on the script tag with `data-navigate-type` and `data-navigate-mode`. The type is `server-side` (full page load), `client-side` (History API navigation), or `none` (default; navigation is disabled). The mode is `auto` (selection navigates for any pin), `screen` (automatic navigation is limited to screen pins), or `manual` (the detail screen shows a Navigate to screen button). Mode defaults to `auto`.
 
 ## Development
 
