@@ -11,6 +11,7 @@ custom_domain = true
 [[rules]]
 type = "Text"
 globs = ["**/dist/pins.js"]
+fallthrough = false
 
 [[durable_objects.bindings]]
 name = "PINS_ROOM"
@@ -23,4 +24,4 @@ preview_bucket_name = "pins-data-preview"
 
 [[migrations]]
 tag = "v1"
-new_classes = ["PinsRoom"]
+new_sqlite_classes = ["PinsRoom"]
