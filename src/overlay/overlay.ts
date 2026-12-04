@@ -127,7 +127,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function toolbarIcon(doc: Document, name: 'select' | 'lasso' | 'comment' | 'list' | 'refresh' | 'share' | 'edit' | 'drag' | 'hide' | 'theme-dark' | 'theme-light' | 'switch-room' | 'chevron-left' | 'chevron-right'): SVGSVGElement {
+function toolbarIcon(doc: Document, name: 'select' | 'lasso' | 'comment' | 'list' | 'refresh' | 'share' | 'edit' | 'drag' | 'hide' | 'search' | 'filter' | 'theme-dark' | 'theme-light' | 'switch-room' | 'chevron-left' | 'chevron-right'): SVGSVGElement {
   const shapes: Record<typeof name, string> = {
     select: 'M5 3l14 11-7 .7-3.5 6.3L5 3z',
     lasso: 'M4 5.5h16v13H4z M8 9h8v6H8z',
@@ -138,6 +138,8 @@ function toolbarIcon(doc: Document, name: 'select' | 'lasso' | 'comment' | 'list
     edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z',
     drag: 'M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01',
     hide: 'M18 6 6 18M6 6l12 12',
+    search: 'M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15Z M16 16l5 5',
+    filter: 'M3 5h18l-7 8v6l-4 2v-8L3 5Z',
     'theme-dark': 'M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z',
     'theme-light': 'M12 3v2m0 14v2M5.64 5.64l1.42 1.42m9.88 9.88 1.42 1.42M3 12h2m14 0h2M5.64 18.36l1.42-1.42m9.88-9.88 1.42-1.42M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
     'switch-room': 'M10 17l5-5-5-5m5 5H3M21 19V5a2 2 0 0 0-2-2h-6v18h6a2 2 0 0 0 2-2Z',
@@ -216,6 +218,7 @@ const CSS = `
 #pins-root .pins-pill.open { background: #fff7ed; color: #9a3412; }
 #pins-root .pins-pill.acknowledged { background: #dbeafe; color: #1d4ed8; }
 #pins-root .pins-pill.resolved { background: #f4f4f5; color: #52525b; }
+#pins-root .pins-pill.deleted { background: #f4f4f5; color: #71717a; text-decoration: line-through; }
 #pins-root .pins-pill.stale { background: #ffe4e6; color: #9f1239; }
 #pins-root .pins-row-preview { margin: 11px 0 0 36px; color: #52525b; font-size: 13px; line-height: 1.5; }
 #pins-root .pins-row-route { margin: 7px 0 0 36px; color: #a1a1aa; font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -228,7 +231,18 @@ const CSS = `
 #pins-root .pins-list-comments { margin: 10px 0 0 36px; padding-top: 8px; border-top: 1px solid #f4f4f5; }
 #pins-root .pins-list-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: -8px 0 14px; }
 #pins-root .pins-list-control { display: grid; min-width: 0; gap: 4px; color: #71717a; font-size: 11px; font-weight: 600; }
-#pins-root .pins-list-control select { width: 100%; min-width: 0; height: 34px; padding: 5px 7px; color: #27272a; background: #fff; border: 1px solid #e4e4e7; border-radius: 7px; font-size: 12px; }
+#pins-root .pins-list-control select,
+#pins-root .pins-list-control input { width: 100%; min-width: 0; height: 34px; padding: 5px 7px; color: #27272a; background: #fff; border: 1px solid #e4e4e7; border-radius: 7px; font-size: 12px; }
+#pins-root .pins-list-tools { display: flex; align-items: center; gap: 8px; margin: -8px 0 14px; }
+#pins-root .pins-search { display: flex; flex: 1; align-items: center; gap: 7px; min-width: 0; padding: 0 9px; border: 1px solid #e4e4e7; border-radius: 7px; color: #71717a; }
+#pins-root .pins-search input { flex: 1; min-width: 0; height: 34px; border: 0; outline: none; background: transparent; color: #27272a; font: inherit; font-size: 13px; }
+#pins-root .pins-filter-btn { position: relative; }
+#pins-root .pins-filter-count { position: absolute; top: -5px; right: -6px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 999px; background: #e11d48; color: #fff; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }
+#pins-root .pins-filter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; margin: 6px 0 20px; }
+#pins-root .pins-filter-grid > div { min-width: 0; }
+#pins-root .pins-filter-authors { display: grid; gap: 6px; max-height: 140px; overflow: auto; }
+#pins-root .pins-filter-author { display: flex; align-items: center; gap: 7px; color: #3f3f46; font-size: 12px; }
+#pins-root .pins-filter-check { display: flex; align-items: center; gap: 7px; color: #3f3f46; font-size: 12px; }
 #pins-root .pins-list-comment { margin-top: 8px; padding-left: 10px; border-left: 2px solid #e4e4e7; }
 #pins-root .pins-list-comment.reply { margin-left: 12px; }
 #pins-root .pins-list-meta { display: flex; align-items: center; gap: 7px; color: #71717a; font-size: 11px; }
@@ -351,12 +365,18 @@ const CSS = `
 #pins-root.pins-theme-dark .pins-c,
 #pins-root.pins-theme-dark .pins-list-comments { border-color: #3f3f46; }
 #pins-root.pins-theme-dark .pins-list-control { color: #a1a1aa; }
-#pins-root.pins-theme-dark .pins-list-control select { color: #e4e4e7; background: #18181b; border-color: #3f3f46; }
+#pins-root.pins-theme-dark .pins-list-control select,
+#pins-root.pins-theme-dark .pins-list-control input { color: #e4e4e7; background: #18181b; border-color: #3f3f46; }
+#pins-root.pins-theme-dark .pins-search { color: #a1a1aa; background: #18181b; border-color: #3f3f46; }
+#pins-root.pins-theme-dark .pins-search input { color: #e4e4e7; }
+#pins-root.pins-theme-dark .pins-filter-author,
+#pins-root.pins-theme-dark .pins-filter-check { color: #d4d4d8; }
 #pins-root.pins-theme-dark .pins-list-comment,
 #pins-root.pins-theme-dark .pins-c.reply { border-left-color: #52525b; }
 #pins-root.pins-theme-dark .pins-row-index,
 #pins-root.pins-theme-dark .pins-pill,
 #pins-root.pins-theme-dark .pins-pill.resolved { background: #3f3f46; color: #e4e4e7; }
+#pins-root.pins-theme-dark .pins-pill.deleted { background: #27272a; color: #a1a1aa; }
 #pins-root.pins-theme-dark .pins-pill.open { background: #431407; color: #fdba74; }
 #pins-root.pins-theme-dark .pins-pill.acknowledged { background: #172554; color: #93c5fd; }
 #pins-root.pins-theme-dark .pins-pill.stale { background: #4c0519; color: #fda4af; }
@@ -412,7 +432,6 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   let toolbarStore: Storage;
   try { toolbarStore = opts.toolbarStorage ?? win.localStorage; }
   catch { toolbarStore = tabStore; }
-  let darkMode = false;
   const live = opts.live !== false;
 
   const tabKey = `pins:token:${server}`;
@@ -420,7 +439,16 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   const themeKey = `pins:theme:${server}`;
   const toolbarPositionKey = `pins:position:${server}`;
   const listGeometryKey = `pins:list-geometry:${server}`;
-  darkMode = toolbarStore.getItem(themeKey) === 'dark';
+  const storedTheme = toolbarStore.getItem(themeKey);
+  let themeChoice: 'dark' | 'light' | undefined = storedTheme === 'dark' || storedTheme === 'light' ? storedTheme : undefined;
+  const hostTheme = (): 'dark' | 'light' | undefined => {
+    const value = doc.documentElement.dataset.theme ?? doc.body?.dataset.theme;
+    return value === 'dark' || value === 'light' ? value : undefined;
+  };
+  const systemDark = (): boolean => win.matchMedia?.('(prefers-color-scheme: dark)').matches === true;
+  let darkMode = themeChoice
+    ? themeChoice === 'dark'
+    : (hostTheme() === 'dark' || (hostTheme() === undefined && systemDark()));
   const hashToolbar = readToken(win.location.hash);
   const params = new URLSearchParams(win.location.search);
   const queryToolbar = params.get('toolbar');
@@ -545,6 +573,12 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   let listStatusFilter: 'all' | PinStatus = 'all';
   let listAttentionFilter: 'all' | 'unread' | 'stale' = 'all';
   let listSort: 'newest' | 'oldest' | 'updated' = 'newest';
+  let listSearch = '';
+  let listAuthors: number[] = [];
+  let listCurrentPageOnly = false;
+  let listUpdatedFrom = '';
+  let listUpdatedTo = '';
+  let filterOpen = false;
   let listScrollPosition = 0;
   let mode: Mode = 'off';
   let composing = false;
@@ -583,7 +617,11 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   const bar = h(doc, 'div', { class: 'pins-bar' });
   const status = h(doc, 'span', { class: 'pins-status', role: 'status', 'aria-label': 'Current pin and pin count', 'aria-live': 'polite' });
   const layer = h(doc, 'div', { class: 'pins-layer' });
-  const scrim = h(doc, 'button', { class: 'pins-scrim', type: 'button', 'aria-label': 'Close comment dialog', hidden: '', onclick: () => { if (panel.classList.contains('pins-panel-dialog')) closePanel(); } });
+  const scrim = h(doc, 'button', { class: 'pins-scrim', type: 'button', 'aria-label': 'Close dialog', hidden: '', onclick: () => {
+    if (!panel.classList.contains('pins-panel-dialog')) return;
+    if (filterOpen) { filterOpen = false; showList(true); }
+    else closePanel();
+  } });
   const panel = h(doc, 'div', { class: 'pins-panel', role: 'dialog', 'aria-modal': 'false', hidden: '' });
   panel.addEventListener('scroll', () => {
     if (panel.classList.contains('pins-list-panel')) listScrollPosition = panel.scrollTop;
@@ -681,6 +719,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     }
   };
   function closePanel(): void {
+    filterOpen = false;
     panel.hidden = true;
     scrim.hidden = true;
     panel.replaceChildren();
@@ -702,20 +741,49 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     onkeydown: (event: KeyboardEvent) => moveToolbarByKeyboard(event),
   }, toolbarIcon(doc, 'drag'));
   const commentButton = h(doc, 'button', { class: 'pins-tool-btn', type: 'button', title: 'Add a page comment', 'aria-label': 'Add a page comment', onclick: () => openCommentDialog({ kind: 'screen' }) }, toolbarIcon(doc, 'comment'));
-  const listButton = h(doc, 'button', { class: 'pins-tool-btn', type: 'button', title: 'Open review pins', 'aria-label': 'Open review pins', onclick: () => showList() }, toolbarIcon(doc, 'list'));
+  const listButton = h(doc, 'button', {
+    class: 'pins-tool-btn', type: 'button', title: 'Open review pins', 'aria-label': 'Open review pins',
+    onclick: () => {
+      if (!panel.hidden && panel.classList.contains('pins-list-panel')) closePanel();
+      else showList();
+    },
+  }, toolbarIcon(doc, 'list'));
   const refreshButton = h(doc, 'button', { class: 'pins-tool-btn', type: 'button', title: 'Refresh pins', 'aria-label': 'Refresh pins', onclick: () => void refresh() }, toolbarIcon(doc, 'refresh'));
   const themeButton = h(doc, 'button', {
     class: 'pins-tool-btn', type: 'button', title: darkMode ? 'Switch to light mode' : 'Switch to dark mode',
     'aria-label': darkMode ? 'Switch to light mode' : 'Switch to dark mode',
     onclick: () => {
       darkMode = !darkMode;
-      root.classList.toggle('pins-theme-dark', darkMode);
-      toolbarStore.setItem(themeKey, darkMode ? 'dark' : 'light');
-      themeButton.title = darkMode ? 'Switch to light mode' : 'Switch to dark mode';
-      themeButton.setAttribute('aria-label', themeButton.title);
-      themeButton.replaceChildren(toolbarIcon(doc, darkMode ? 'theme-light' : 'theme-dark'));
+      themeChoice = darkMode ? 'dark' : 'light';
+      toolbarStore.setItem(themeKey, themeChoice);
+      applyTheme();
     },
   }, toolbarIcon(doc, darkMode ? 'theme-light' : 'theme-dark'));
+  const applyTheme = (): void => {
+    root.classList.toggle('pins-theme-dark', darkMode);
+    doc.getElementById('pins-token-gate')?.classList.toggle('pins-theme-dark', darkMode);
+    themeButton.title = darkMode ? 'Switch to light mode' : 'Switch to dark mode';
+    themeButton.setAttribute('aria-label', themeButton.title);
+    themeButton.replaceChildren(toolbarIcon(doc, darkMode ? 'theme-light' : 'theme-dark'));
+  };
+  if (themeChoice === undefined) {
+    const followHostTheme = (): void => {
+      if (themeChoice !== undefined) return;
+      const host = hostTheme();
+      const next = host === 'dark' || (host === undefined && systemDark());
+      if (next !== darkMode) {
+        darkMode = next;
+        applyTheme();
+      }
+    };
+    const HostObserver = (win as Window & typeof globalThis).MutationObserver;
+    if (HostObserver) {
+      const themeObserver = new HostObserver(followHostTheme);
+      themeObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme'], subtree: true });
+    }
+    const darkQuery = win.matchMedia?.('(prefers-color-scheme: dark)');
+    darkQuery?.addEventListener?.('change', followHostTheme);
+  }
   const hideButton = h(doc, 'button', {
     class: 'pins-tool-btn', type: 'button', title: 'Hide Pins toolbar', 'aria-label': 'Hide Pins toolbar',
     onclick: () => {
@@ -1029,6 +1097,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   }
 
   function handlePinMarker(pin: Pin): void {
+    if (pin.status === 'deleted') { showThread(pin); return; }
     if (pin.kind === 'screen' && routeScore(pin.route, normalizeRoute(win.location.href)) === 0) return;
     activeToolbarPinId = pin.id;
     const preservePanel = !panel.hidden;
@@ -1065,6 +1134,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
       stale = [];
       const here = normalizeRoute(win.location.href);
       for (const pin of pins) {
+        if (pin.status === 'deleted') continue;
         const onThisRoute = routeScore(pin.route, here) > 0;
         if (pin.kind === 'screen' && !onThisRoute) continue;
         if (onThisRoute) {
@@ -1153,6 +1223,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     if (!(await ensureMe())) return;
     try {
       await call('PATCH', `/api/pins/${pin.id}`, { status });
+      if (status === 'deleted') screenshotCache.delete(pin.id);
       await refresh();
       const fresh = pins.find(p => p.id === pin.id);
       if (fresh && returnToList) showList();
@@ -1209,14 +1280,18 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
         }
       },
     }, 'Send');
+    const deleted = pin.status === 'deleted';
     const toggle = h(doc, 'button', {
-      class: 'pins-btn',
-      onclick: () => void updatePinStatus(pin, pin.status === 'resolved' ? 'open' : 'resolved'),
-    }, pin.status === 'resolved' ? 'Reopen pin' : 'Mark resolved');
-    const acknowledge = pin.status === 'open'
+      class: 'pins-btn', type: 'button',
+      onclick: () => void updatePinStatus(pin, deleted || pin.status === 'resolved' ? 'open' : 'resolved'),
+    }, deleted ? 'Restore pin' : pin.status === 'resolved' ? 'Reopen pin' : 'Mark resolved');
+    const acknowledge = !deleted && pin.status === 'open'
       ? h(doc, 'button', { class: 'pins-btn', type: 'button', onclick: () => void updatePinStatus(pin, 'acknowledged') }, 'Acknowledge')
       : '';
-    const navigateButton = navigateType !== 'none' && navigateMode === 'manual'
+    const deleteButton = deleted ? '' : h(doc, 'button', {
+      class: 'pins-btn', type: 'button', onclick: () => void updatePinStatus(pin, 'deleted'),
+    }, 'Delete pin');
+    const navigateButton = !deleted && navigateType !== 'none' && navigateMode === 'manual'
       && routeScore(pin.route, normalizeRoute(win.location.href)) === 0
       ? h(doc, 'button', { class: 'pins-btn', type: 'button', onclick: () => { navigateToPin(pin, true, true); } }, 'Navigate to screen')
       : '';
@@ -1230,15 +1305,15 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
       h(doc, 'div', {}, h(doc, 'dt', {}, 'Pin ID'), h(doc, 'dd', {}, pin.id)),
       pin.resolved ? h(doc, 'div', {}, h(doc, 'dt', {}, 'Resolved by'), h(doc, 'dd', {}, `${nameOf(pin.resolved.by)} · ${new Date(pin.resolved.at).toLocaleString()}`)) : '',
     );
-    const match = checkPin(doc as unknown as QueryRoot, pin);
-    const anchorCandidate = pin.kind === 'element' && match.B < 0.95 && match.S >= 0.5
+    const match = deleted ? undefined : checkPin(doc as unknown as QueryRoot, pin);
+    const anchorCandidate = match && pin.kind === 'element' && match.B < 0.95 && match.S >= 0.5
       ? match.candidates[0]?.element as unknown as Element | undefined
       : undefined;
     const anchorControl = anchorCandidate
       ? h(doc, 'div', { class: 'pins-anchor-control' },
         h(doc, 'div', {},
           h(doc, 'strong', {}, 'Element match needs an anchor update'),
-          h(doc, 'div', { class: 'pins-format-caption' }, `Match B ${match.B.toFixed(2)} · uniqueness S ${match.S.toFixed(2)}`)),
+          h(doc, 'div', { class: 'pins-format-caption' }, `Match B ${match!.B.toFixed(2)} · uniqueness S ${match!.S.toFixed(2)}`)),
         h(doc, 'button', { class: 'pins-btn', type: 'button', onclick: async (event: MouseEvent) => {
           const button = event.currentTarget as HTMLButtonElement;
           button.disabled = true;
@@ -1288,13 +1363,13 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     };
     const details = h(doc, 'section', { class: 'pins-details' },
       h(doc, 'h3', { class: 'pins-section-title' }, 'Pin details'), metadata,
-      h(doc, 'div', { class: 'pins-detail-actions' }, acknowledge, toggle, navigateButton),
+      h(doc, 'div', { class: 'pins-detail-actions' }, acknowledge, toggle, deleteButton, navigateButton),
       anchorControl,
-      h(doc, 'div', { class: 'pins-shot-head' }, h(doc, 'strong', {}, 'Screenshots'), h(doc, 'span', { class: 'pins-format-caption' }, 'Request one from an open tab on this route.')),
-      h(doc, 'div', { class: 'pins-actions pins-shot-actions' },
+      deleted ? '' : h(doc, 'div', { class: 'pins-shot-head' }, h(doc, 'strong', {}, 'Screenshots'), h(doc, 'span', { class: 'pins-format-caption' }, 'Request one from an open tab on this route.')),
+      deleted ? '' : h(doc, 'div', { class: 'pins-actions pins-shot-actions' },
         h(doc, 'button', { class: 'pins-btn', onclick: requestShot('page') }, 'Capture page'),
         h(doc, 'button', { class: 'pins-btn', onclick: requestShot('component'), disabled: pin.kind === 'screen' }, 'Capture component'), shotStatus),
-      screenshotGallery);
+      deleted ? '' : screenshotGallery);
     if (me) {
       const uid = me.userId;
       markRead(pin, uid); // local copy, so the unread dot clears now
@@ -1317,7 +1392,86 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     }, 0);
   }
 
+  function showFilterModal(): void {
+    filterOpen = true;
+    if (cancelActive) cancelActive();
+    else clearFloatingToolbar();
+    composing = false;
+    cancelActive = undefined;
+    activeThreadPinId = null;
+    const close = (): void => {
+      filterOpen = false;
+      showList(true);
+    };
+    const selectControl = (label: string, name: 'status' | 'attention' | 'sort', options: [string, string][]): HTMLElement =>
+      h(doc, 'label', { class: 'pins-list-control' }, h(doc, 'span', {}, label),
+        h(doc, 'select', {
+          'aria-label': label, 'data-filter-control': name,
+          onchange: (event: Event) => {
+            const value = (event.currentTarget as HTMLSelectElement).value;
+            if (name === 'status') listStatusFilter = value as typeof listStatusFilter;
+            else if (name === 'attention') listAttentionFilter = value as typeof listAttentionFilter;
+            else listSort = value as typeof listSort;
+          },
+        }, ...options.map(([value, text]) => h(doc, 'option', {
+          value,
+          selected: (name === 'status' ? listStatusFilter : name === 'attention' ? listAttentionFilter : listSort) === value,
+        }, text))));
+    const dateControl = (label: string, name: 'from' | 'to'): HTMLElement =>
+      h(doc, 'label', { class: 'pins-list-control' }, h(doc, 'span', {}, label),
+        h(doc, 'input', {
+          type: 'date', 'aria-label': label, 'data-filter-date': name,
+          value: name === 'from' ? listUpdatedFrom : listUpdatedTo,
+          onchange: (event: Event) => {
+            const value = (event.currentTarget as HTMLInputElement).value;
+            if (name === 'from') listUpdatedFrom = value;
+            else listUpdatedTo = value;
+          },
+        }));
+    const authors = h(doc, 'div', { class: 'pins-filter-authors' }, ...members.map(member =>
+      h(doc, 'label', { class: 'pins-filter-author' },
+        h(doc, 'input', {
+          type: 'checkbox', 'data-filter-author': String(member.id), checked: listAuthors.includes(member.id),
+          onchange: (event: Event) => {
+            const checked = (event.currentTarget as HTMLInputElement).checked;
+            listAuthors = checked ? [...listAuthors, member.id] : listAuthors.filter(id => id !== member.id);
+          },
+        }), h(doc, 'span', {}, member.name))));
+    const reset = (): void => {
+      listStatusFilter = 'all';
+      listAttentionFilter = 'all';
+      listSort = 'newest';
+      listSearch = '';
+      listAuthors = [];
+      listCurrentPageOnly = false;
+      listUpdatedFrom = '';
+      listUpdatedTo = '';
+      close();
+    };
+    const modalHead = h(doc, 'div', { class: 'pins-head' }, h(doc, 'strong', {}, 'Filter issues'),
+      h(doc, 'div', { class: 'pins-head-actions' }, h(doc, 'button', {
+        class: 'pins-icon-btn', type: 'button', 'aria-label': 'Close', title: 'Close', onclick: close,
+      }, '×')));
+    openDialog(modalHead,
+      h(doc, 'div', { class: 'pins-filter-grid' },
+        selectControl('Status', 'status', [['all', 'All'], ['open', 'Open'], ['acknowledged', 'Acknowledged'], ['resolved', 'Resolved'], ['deleted', 'Deleted']]),
+        selectControl('Attention', 'attention', [['all', 'All issues'], ['unread', 'Unread'], ['stale', 'Stale']]),
+        selectControl('Sort', 'sort', [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['updated', 'Recently active']]),
+        h(doc, 'div', {}, h(doc, 'span', { class: 'pins-section-label' }, 'Author'), authors),
+        h(doc, 'div', {}, h(doc, 'label', { class: 'pins-filter-check' },
+          h(doc, 'input', {
+            type: 'checkbox', 'data-filter-current': 'true', checked: listCurrentPageOnly,
+            onchange: (event: Event) => { listCurrentPageOnly = (event.currentTarget as HTMLInputElement).checked; },
+          }), h(doc, 'span', {}, 'Current page only'))),
+        dateControl('Updated from', 'from'),
+        dateControl('Updated to', 'to')),
+      h(doc, 'div', { class: 'pins-actions' },
+        h(doc, 'button', { class: 'pins-btn primary', onclick: close }, 'Apply filters'),
+        h(doc, 'button', { class: 'pins-btn', onclick: reset }, 'Clear all')));
+  }
+
   function showList(preserveToolbar = false): void {
+    filterOpen = false;
     if (!preserveToolbar) {
       if (cancelActive) cancelActive();
       else clearFloatingToolbar();
@@ -1325,45 +1479,56 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
       cancelActive = undefined;
     }
     activeThreadPinId = null;
-    const rerender = (control: 'status' | 'attention' | 'sort'): void => {
+    const rerender = (control?: 'search' | 'status' | 'attention' | 'sort'): void => {
       const scrollTop = panel.scrollTop;
       listScrollPosition = scrollTop;
       showList(true);
       panel.scrollTop = scrollTop;
-      panel.querySelector<HTMLSelectElement>(`[data-list-control="${control}"]`)?.focus();
+      if (control === 'search') {
+        const input = panel.querySelector<HTMLInputElement>('[data-list-control="search"]');
+        input?.focus();
+        input?.setSelectionRange(input.value.length, input.value.length);
+      } else if (control) {
+        panel.querySelector<HTMLSelectElement>(`[data-filter-control="${control}"]`)?.focus();
+      }
     };
-    const controls = h(doc, 'div', { class: 'pins-list-controls', role: 'group', 'aria-label': 'Filter and sort issues' },
-      h(doc, 'label', { class: 'pins-list-control' }, h(doc, 'span', {}, 'Status'),
-        h(doc, 'select', { 'aria-label': 'Filter issues by status', 'data-list-control': 'status', onchange: (event: Event) => {
-          listStatusFilter = (event.currentTarget as HTMLSelectElement).value as typeof listStatusFilter;
-          rerender('status');
-        } },
-          h(doc, 'option', { value: 'all', selected: listStatusFilter === 'all' }, 'All'),
-          h(doc, 'option', { value: 'open', selected: listStatusFilter === 'open' }, 'Open'),
-          h(doc, 'option', { value: 'acknowledged', selected: listStatusFilter === 'acknowledged' }, 'Acknowledged'),
-          h(doc, 'option', { value: 'resolved', selected: listStatusFilter === 'resolved' }, 'Resolved'))),
-      h(doc, 'label', { class: 'pins-list-control' }, h(doc, 'span', {}, 'Attention'),
-        h(doc, 'select', { 'aria-label': 'Filter issues by attention', 'data-list-control': 'attention', onchange: (event: Event) => {
-          listAttentionFilter = (event.currentTarget as HTMLSelectElement).value as typeof listAttentionFilter;
-          rerender('attention');
-        } },
-          h(doc, 'option', { value: 'all', selected: listAttentionFilter === 'all' }, 'All issues'),
-          h(doc, 'option', { value: 'unread', selected: listAttentionFilter === 'unread' }, 'Unread'),
-          h(doc, 'option', { value: 'stale', selected: listAttentionFilter === 'stale' }, 'Stale'))),
-      h(doc, 'label', { class: 'pins-list-control' }, h(doc, 'span', {}, 'Sort'),
-        h(doc, 'select', { 'aria-label': 'Sort issues', 'data-list-control': 'sort', onchange: (event: Event) => {
-          listSort = (event.currentTarget as HTMLSelectElement).value as typeof listSort;
-          rerender('sort');
-        } },
-          h(doc, 'option', { value: 'newest', selected: listSort === 'newest' }, 'Newest first'),
-          h(doc, 'option', { value: 'oldest', selected: listSort === 'oldest' }, 'Oldest first'),
-          h(doc, 'option', { value: 'updated', selected: listSort === 'updated' }, 'Recently active'))));
+    const activeFilters = (): number =>
+      (listStatusFilter !== 'all' ? 1 : 0)
+      + (listAttentionFilter !== 'all' ? 1 : 0)
+      + (listSort !== 'newest' ? 1 : 0)
+      + (listSearch.trim() ? 1 : 0)
+      + (listAuthors.length ? 1 : 0)
+      + (listCurrentPageOnly ? 1 : 0)
+      + (listUpdatedFrom ? 1 : 0)
+      + (listUpdatedTo ? 1 : 0);
+    const count = activeFilters();
+    const controls = h(doc, 'div', { class: 'pins-list-tools' },
+      h(doc, 'label', { class: 'pins-search' }, toolbarIcon(doc, 'search'),
+        h(doc, 'input', {
+          type: 'search', placeholder: 'Search pins and comments', 'aria-label': 'Search pins and comments',
+          'data-list-control': 'search', value: listSearch,
+          oninput: (event: Event) => { listSearch = (event.currentTarget as HTMLInputElement).value; rerender('search'); },
+        })),
+      h(doc, 'button', {
+        class: 'pins-icon-btn pins-filter-btn', type: 'button', title: 'Filter issues', 'aria-label': 'Filter issues',
+        onclick: () => showFilterModal(),
+      }, toolbarIcon(doc, 'filter'), ...(count ? [h(doc, 'span', { class: 'pins-filter-count' }, String(count))] : [])));
     const filteredPins = pins.filter(pin => {
+      if (pin.status === 'deleted' && listStatusFilter !== 'deleted') return false;
       if (listStatusFilter !== 'all' && pin.status !== listStatusFilter) return false;
       const unread = me !== null && pin.comments.some(comment => isUnread(comment, me!.userId));
       const isStale = stale.some(candidate => candidate.id === pin.id);
       if (listAttentionFilter === 'unread' && !unread) return false;
       if (listAttentionFilter === 'stale' && !isStale) return false;
+      const needle = listSearch.trim().toLowerCase();
+      if (needle) {
+        const haystack = [pin.text, pin.route, ...pin.comments.map(comment => comment.body)].join('\n').toLowerCase();
+        if (!haystack.includes(needle)) return false;
+      }
+      if (listAuthors.length && !pin.comments.some(comment => listAuthors.includes(comment.author))) return false;
+      if (listCurrentPageOnly && routeScore(pin.route, normalizeRoute(win.location.href)) === 0) return false;
+      if (listUpdatedFrom && Date.parse(pin.updatedAt) < Date.parse(listUpdatedFrom)) return false;
+      if (listUpdatedTo && Date.parse(pin.updatedAt) > Date.parse(`${listUpdatedTo}T23:59:59.999`)) return false;
       return true;
     });
     filteredPins.sort((a, b) => {
@@ -1376,6 +1541,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
       const unread = uid === undefined ? 0 : pin.comments.filter(c => isUnread(c, uid)).length;
       const isStale = stale.some(candidate => candidate.id === pin.id);
       const focus = (): void => {
+        if (pin.status === 'deleted') { view(); return; }
         if (navigateToPin(pin)) return;
         if (pin.kind === 'screen' && routeScore(pin.route, normalizeRoute(win.location.href)) === 0) {
           setStatus(`This screen pin belongs to ${pin.route}.`);
@@ -1390,6 +1556,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
         if (navigateToPin(pin, false, true)) return;
         activeToolbarPinId = pin.id;
         showThread(pin);
+        if (pin.status === 'deleted') return;
         revealPin(pin);
         showSelectionToolbar(targetForPin(pin), true);
       };
@@ -1456,7 +1623,10 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
         h(doc, 'div', { class: 'pins-row-actions' },
           h(doc, 'button', { class: 'pins-link', onclick: view }, 'View'),
           pin.status === 'open' ? h(doc, 'button', { class: 'pins-link', onclick: () => void updatePinStatus(pin, 'acknowledged', true) }, 'Acknowledge') : '',
-          pin.status !== 'resolved' ? h(doc, 'button', { class: 'pins-link', onclick: () => void updatePinStatus(pin, 'resolved', true) }, 'Mark resolved') : '',
+          pin.status !== 'resolved' && pin.status !== 'deleted' ? h(doc, 'button', { class: 'pins-link', onclick: () => void updatePinStatus(pin, 'resolved', true) }, 'Mark resolved') : '',
+          pin.status === 'deleted'
+            ? h(doc, 'button', { class: 'pins-link', onclick: () => void updatePinStatus(pin, 'open', true) }, 'Restore')
+            : h(doc, 'button', { class: 'pins-link', onclick: () => void updatePinStatus(pin, 'deleted', true) }, 'Delete'),
           h(doc, 'button', { class: 'pins-icon-btn pins-row-share', title: 'Copy a link to this pin', 'aria-label': 'Share pin', onclick: () => void sharePin(pin.id) }, toolbarIcon(doc, 'share'))));
     });
     const emptyMessage = pins.length
@@ -1857,6 +2027,18 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     }
   }
 
+  function refreshFromChange(): void {
+    const listOpen = !panel.hidden && panel.classList.contains('pins-list-panel');
+    const threadId = activeThreadPinId;
+    void refresh().then(() => {
+      if (listOpen) showList();
+      else if (threadId !== null && !composing) {
+        const fresh = pins.find(p => p.id === threadId);
+        if (fresh) showThread(fresh);
+      }
+    });
+  }
+
   async function listen(): Promise<void> {
     for (;;) {
       try {
@@ -1875,6 +2057,8 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
             buf = buf.slice(cut + 2);
             if (ev?.event === 'screenshot') {
               answerShot(ev.data).catch(err => console.warn('pins: screenshot failed', err));
+            } else if (ev?.event === 'changed') {
+              refreshFromChange();
             }
           }
         }

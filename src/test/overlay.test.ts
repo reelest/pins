@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom';
 import { capture } from '../core/capture';
 import { latestEdits, mountOverlay, parseFrame, readToken, stripToken } from '../overlay/overlay';
 import { META, el, pageDoc, pricingHtml, root } from './helpers';
-import { harness, login } from './harness';
+import { harness, login, tick } from './harness';
 
 function page(html: string, hash: string) {
   return new JSDOM(html, { url: `http://localhost/pricing${hash}` });
@@ -119,6 +119,265 @@ test('pins are shown as markers, and a past text edit is re-applied', async () =
     const doc = dom.window.document;
     assert.equal(doc.querySelector('#cta')!.textContent, 'Hello World');
     assert.equal(doc.querySelectorAll('.pins-marker').length, 1);
+  } finally {
+    await h.close();
+  }
+});
+
+test('a changed event refreshes the toolbar without a manual refresh', async () => {
+  const h = await harness();
+  try {
+    const dom = page(pricingHtml(), `#toolbar=${h.token}`);
+    let push: (frame: string) => void = () => {};
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        push = frame => controller.enqueue(new TextEncoder().encode(frame));
+      },
+    });
+    await mountOverlay({
+      server: h.base,
+      doc: dom.window.document,
+      win: dom.window as unknown as Window,
+      storage: dom.window.sessionStorage,
+      local: dom.window.localStorage,
+      live: true,
+      fetch: ((input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith('/api/events')) {
+          return Promise.resolve(new Response(stream, { status: 200 }));
+        }
+        return fetch(input as never, init);
+      }) as typeof fetch,
+    });
+    const doc = dom.window.document;
+    assert.equal(doc.querySelectorAll('.pins-marker').length, 0);
+
+    const sam = await login(h, 'Sam');
+    const src = pageDoc(pricingHtml());
+    const cap = capture(el(src, '#cta'), root(src), META);
+    await h.api.request('POST', '/api/comments', sam, { body: 'New comment', pin: { ...cap, kind: 'element' } });
+    push('event: changed\ndata: {}\n\n');
+
+    const deadline = Date.now() + 3000;
+    while (doc.querySelectorAll('.pins-marker').length === 0 && Date.now() < deadline) await tick();
+    assert.equal(doc.querySelectorAll('.pins-marker').length, 1);
+  } finally {
+    await h.close();
+  }
+});
+
+test('the toolbar follows the host theme and later changes', async () => {
+  const h = await harness();
+  try {
+    const dom = page(pricingHtml(), `#toolbar=${h.token}`);
+    const doc = dom.window.document;
+    doc.documentElement.dataset.theme = 'dark';
+    await mountOn(dom, h.base);
+    const toolbar = doc.getElementById('pins-root')!;
+    assert.ok(toolbar.classList.contains('pins-theme-dark'));
+
+    doc.documentElement.dataset.theme = 'light';
+    await tick();
+    assert.ok(!toolbar.classList.contains('pins-theme-dark'));
+  } finally {
+    await h.close();
+  }
+});
+
+test('an explicit theme choice is kept when the host theme changes', async () => {
+  const h = await harness();
+  try {
+    const dom = page(pricingHtml(), `#toolbar=${h.token}`);
+    const doc = dom.window.document;
+    await mountOn(dom, h.base);
+    const toolbar = doc.getElementById('pins-root')!;
+    assert.ok(!toolbar.classList.contains('pins-theme-dark'));
+
+    toolbar.querySelector<HTMLButtonElement>('[aria-label="Switch to dark mode"]')!.click();
+    assert.ok(toolbar.classList.contains('pins-theme-dark'));
+    doc.documentElement.dataset.theme = 'dark';
+    await tick();
+    assert.ok(toolbar.classList.contains('pins-theme-dark'));
+    doc.documentElement.dataset.theme = 'light';
+    await tick();
+    assert.ok(toolbar.classList.contains('pins-theme-dark'));
+  } finally {
+    await h.close();
+  }
+});
+
+test('the list icon toggles the review panel open and closed', async () => {
+  const h = await harness();
+  try {
+    const dom = page(pricingHtml(), `#toolbar=${h.token}`);
+    await mountOn(dom, h.base);
+    const doc = dom.window.document;
+    const listButton = doc.querySelector<HTMLButtonElement>('[aria-label="Open review pins"]')!;
+    const panel = doc.querySelector<HTMLElement>('#pins-root .pins-panel')!;
+    listButton.click();
+    assert.ok(!panel.hidden);
+    assert.ok(panel.classList.contains('pins-list-panel'));
+    listButton.click();
+    assert.ok(panel.hidden);
+  } finally {
+    await h.close();
+  }
+});
+
+test('deleted pins are hidden from the list unless the deleted filter is chosen', async () => {
+  const h = await harness();
+  try {
+    const sam = await login(h, 'Sam');
+    const src = pageDoc(pricingHtml());
+    const cap = capture(el(src, '#cta'), root(src), META);
+    const gone = await h.api.request<{ pinId: string }>('POST', '/api/comments', sam, { body: 'drop', pin: { ...cap, kind: 'element' } });
+    await h.api.request('POST', '/api/comments', sam, { body: 'keep', pin: { ...cap, kind: 'element' } });
+    await h.api.request('PATCH', `/api/pins/${gone!.pinId}`, sam, { status: 'deleted' });
+
+    const dom = page(pricingHtml(), `#toolbar=${h.token}`);
+    await mountOn(dom, h.base);
+    const doc = dom.window.document;
+    doc.querySelector<HTMLButtonElement>('[aria-label="Open review pins"]')!.click();
+    const rows = () => doc.querySelectorAll('#pins-root .pins-row');
+    assert.equal(rows().length, 1);
+    assert.equal(doc.querySelector('[data-list-control="status"]'), null);
+    doc.querySelector<HTMLButtonElement>('[aria-label="Filter issues"]')!.click();
+    const select = doc.querySelector<HTMLSelectElement>('[data-filter-control="status"]')!;
+    select.value = 'deleted';
+    select.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    doc.querySelector<HTMLButtonElement>('.pins-btn.primary')!.click();
+    assert.equal(rows().length, 1);
+    assert.ok(rows()[0].querySelector('.pins-pill.deleted'));
+  } finally {
+    await h.close();
+  }
+});
+
+test('the detail screen can delete a pin and offer to restore it', async () => {
+  const h = await harness();
+  try {
+    const sam = await login(h, 'Sam');
+    const src = pageDoc(pricingHtml());
+    const cap = capture(el(src, '#cta'), root(src), META);
+    await h.api.request('POST', '/api/comments', sam, { body: 'delete me', pin: { ...cap, kind: 'element' } });
+
+    const dom = page(pricingHtml(), `#toolbar=${h.token}`);
+    await mountOn(dom, h.base);
+    const doc = dom.window.document;
+    doc.querySelector<HTMLButtonElement>('[aria-label="Open review pins"]')!.click();
+    doc.querySelector<HTMLButtonElement>('.pins-row .pins-link')!.click();
+    const actions = () => [...doc.querySelectorAll<HTMLButtonElement>('.pins-detail-actions .pins-btn')].map(button => button.textContent);
+    assert.ok(actions().includes('Delete pin'));
+    [...doc.querySelectorAll<HTMLButtonElement>('.pins-detail-actions .pins-btn')]
+      .find(button => button.textContent === 'Delete pin')!.click();
+    await tick();
+    const nameInput = doc.querySelector<HTMLInputElement>('#pins-root input[placeholder="Your name"]');
+    if (nameInput) {
+      nameInput.value = 'Sam';
+      doc.querySelector<HTMLButtonElement>('#pins-root .pins-btn.primary')!.click();
+    }
+    const deadline = Date.now() + 3000;
+    while (!actions().includes('Restore pin') && Date.now() < deadline) await tick();
+    assert.ok(actions().includes('Restore pin'));
+    assert.ok(!actions().includes('Delete pin'));
+  } finally {
+    await h.close();
+  }
+});
+
+test('search matches pin text, routes and comment bodies', async () => {
+  const h = await harness();
+  try {
+    const sam = await login(h, 'Sam');
+    const src = pageDoc(pricingHtml());
+    const cap = capture(el(src, '#cta'), root(src), META);
+    const first = await h.api.request<{ pinId: string }>('POST', '/api/comments', sam, {
+      body: 'needle in a comment', pin: { ...cap, kind: 'element' },
+    });
+    await h.api.request('POST', '/api/comments', sam, { body: 'unrelated', pin: { ...cap, kind: 'element' } });
+
+    const dom = page(pricingHtml(), `#toolbar=${h.token}`);
+    await mountOn(dom, h.base);
+    const doc = dom.window.document;
+    doc.querySelector<HTMLButtonElement>('[aria-label="Open review pins"]')!.click();
+    const rows = () => doc.querySelectorAll('#pins-root .pins-row');
+    assert.equal(rows().length, 2);
+
+    const search = doc.querySelector<HTMLInputElement>('[data-list-control="search"]')!;
+    search.value = 'needle';
+    search.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    assert.equal(rows().length, 1);
+    assert.equal(rows()[0].getAttribute('data-pin-id'), first!.pinId);
+  } finally {
+    await h.close();
+  }
+});
+
+test('the filter modal applies author, current page and updated date filters', async () => {
+  const h = await harness();
+  try {
+    const sam = await login(h, 'Sam');
+    const other = await login(h, 'Other');
+    const src = pageDoc(pricingHtml());
+    const cap = capture(el(src, '#cta'), root(src), META);
+    const mine = await h.api.request<{ pinId: string }>('POST', '/api/comments', sam, {
+      body: 'mine', pin: { ...cap, kind: 'element' },
+    });
+    await h.api.request('POST', '/api/comments', other, { body: 'theirs', pin: { ...cap, kind: 'element' } });
+    const elsewhere = capture(el(src, '#cta'), root(src), { route: '/other', viewport: META.viewport });
+    await h.api.request('POST', '/api/comments', sam, { body: 'elsewhere', pin: { ...elsewhere, kind: 'screen' } });
+
+    const dom = page(pricingHtml(), `#toolbar=${h.token}`);
+    await mountOn(dom, h.base);
+    const doc = dom.window.document;
+    doc.querySelector<HTMLButtonElement>('[aria-label="Open review pins"]')!.click();
+    const rows = () => doc.querySelectorAll('#pins-root .pins-row');
+    const openFilters = (): void => doc.querySelector<HTMLButtonElement>('[aria-label="Filter issues"]')!.click();
+    const apply = (): void => doc.querySelector<HTMLButtonElement>('.pins-btn.primary')!.click();
+    assert.equal(rows().length, 3);
+
+    openFilters();
+    assert.ok(doc.querySelector('[data-filter-control="status"]'));
+    assert.ok(doc.querySelector('[data-filter-control="attention"]'));
+    assert.ok(doc.querySelector('[data-filter-control="sort"]'));
+    const author = doc.querySelector<HTMLInputElement>('[data-filter-author="1"]')!;
+    author.checked = true;
+    author.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    apply();
+    assert.equal(rows().length, 2);
+
+    openFilters();
+    const current = doc.querySelector<HTMLInputElement>('[data-filter-current]')!;
+    current.checked = true;
+    current.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    apply();
+    assert.equal(rows().length, 1);
+    assert.equal(rows()[0].getAttribute('data-pin-id'), mine!.pinId);
+
+    openFilters();
+    const from = doc.querySelector<HTMLInputElement>('[data-filter-date="from"]')!;
+    from.value = '2099-01-01';
+    from.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    apply();
+    assert.equal(rows().length, 0);
+  } finally {
+    await h.close();
+  }
+});
+
+test('the toolbar uses the system dark preference when the host has no theme', async () => {
+  const h = await harness();
+  try {
+    const dom = page(pricingHtml(), `#toolbar=${h.token}`);
+    Object.defineProperty(dom.window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({
+        matches: query.includes('prefers-color-scheme: dark'),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }),
+    });
+    await mountOn(dom, h.base);
+    assert.ok(dom.window.document.getElementById('pins-root')!.classList.contains('pins-theme-dark'));
   } finally {
     await h.close();
   }

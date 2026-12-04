@@ -30,6 +30,7 @@ function threadRoot(byId: Map<string, Comment>, c: Comment): string {
  * it is resolved.
  */
 export function qualifiesFor(pin: Pin, userId: number): boolean {
+  if (pin.status === 'deleted') return false;
   if (pin.comments.length === 0) return pin.status === 'open';
   const byId = new Map(pin.comments.map(c => [c.id, c] as const));
   const resolvedAt = pin.resolved ? Date.parse(pin.resolved.at) : -Infinity;
@@ -46,7 +47,7 @@ export function qualifiesFor(pin: Pin, userId: number): boolean {
 
 /** New activity returns acknowledged or resolved pins to the open queue. */
 export function reopen(pin: Pin): void {
-  if (pin.status !== 'open') {
+  if (pin.status !== 'open' && pin.status !== 'deleted') {
     pin.status = 'open';
     delete pin.resolved;
   }

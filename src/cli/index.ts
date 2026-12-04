@@ -21,7 +21,7 @@ const USAGE = `usage:
   pins capture <route> <selector> [--viewport WxH]
   pins auth <token> "<name>"
   pins comment <auth_id> (--thread <cid> | --pin <data>) "<text>"
-  pins update <auth_id> <pin_id> --status open|acknowledged|resolved ["<note>"]
+  pins update <auth_id> <pin_id> --status open|acknowledged|resolved|deleted ["<note>"]
   pins update <auth_id> --comment <cid> "<text>"
   pins screenshot <pin_id> page|component`;
 
@@ -293,9 +293,9 @@ async function main(argv: string[]): Promise<number> {
         print(res);
         return 0;
       }
-      const status = need(flag(flags, 'status'), '--status open|acknowledged|resolved');
-      if (status !== 'open' && status !== 'acknowledged' && status !== 'resolved') {
-        throw new UsageError('--status must be open, acknowledged or resolved');
+      const status = need(flag(flags, 'status'), '--status open|acknowledged|resolved|deleted');
+      if (status !== 'open' && status !== 'acknowledged' && status !== 'resolved' && status !== 'deleted') {
+        throw new UsageError('--status must be open, acknowledged, resolved or deleted');
       }
       const pinId = need(pos[1], 'pin id');
       const res = must(await api.request<Pin>(

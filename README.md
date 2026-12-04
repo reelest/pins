@@ -65,7 +65,7 @@ pins update "$AUTH_ID" <pin_id> --status acknowledged
 
 `pins list` and `pins show` are local-only. Interactive agents such as Codex can use `pins list --sync --as "$AUTH_ID"` for an on-demand check; it syncs and marks comments delivered to that member as read. Background agents with task notifications should use `pins next "$AUTH_ID"`, which waits indefinitely for new eligible activity and returns the pin to the waiting task. `pins sync` uses the configured room token without marking comments read. Each member has independent read state. The project `.pins/` directory is gitignored by default; commit it when review history should be versioned.
 
-Pin statuses are `open`, `acknowledged`, and `resolved`. Agents can set a status in the detail screen or with `pins update`; new comments, including nested replies, reopen acknowledged or resolved pins. `pins next` watches for unread thread activity. If started with a pagination cursor, it drops that cursor after an event so a new reply on an older pin is not skipped.
+Pin statuses are `open`, `acknowledged`, `resolved`, and `deleted`. Agents can set a status in the detail screen or with `pins update`; new comments, including nested replies, reopen acknowledged or resolved pins. Deleting a pin keeps its thread as a tombstone but discards its unpruned match data, lasso, restore info and cached screenshots; it is never matched or sent to `pins next`, and lists hide it unless you choose the Deleted status filter. Restore it with `pins update ... --status open`. `pins next` watches for unread thread activity. If started with a pagination cursor, it drops that cursor after an event so a new reply on an older pin is not skipped.
 
 ## Storage and deployment
 

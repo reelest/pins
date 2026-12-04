@@ -45,7 +45,7 @@ export interface Comment {
 }
 
 export type PinKind = 'element' | 'lasso' | 'screen';
-export type PinStatus = 'open' | 'acknowledged' | 'resolved';
+export type PinStatus = 'open' | 'acknowledged' | 'resolved' | 'deleted';
 
 export interface Lasso { outline: Rect; items: Capture[] }
 

@@ -169,6 +169,34 @@ test('next pages back through pins with a cursor', async () => {
   }
 });
 
+test('deleting a pin keeps its thread, drops match data and hides it from next', async () => {
+  const h = await harness();
+  try {
+    const sam = await login(h, 'Sam');
+    const agent = await login(h, 'Agent');
+    const made = await pinFrom(h, sam, 'delete me');
+    assert.equal((await next(h, agent))!.pin.id, made.pinId);
+    await h.api.request('PATCH', `/api/pins/${made.pinId}`, sam, { status: 'deleted' });
+
+    const synced = await h.api.request<{ pins: Pin[] }>('POST', '/api/sync', sam, {});
+    const pin = synced!.pins.find(p => p.id === made.pinId)!;
+    assert.equal(pin.status, 'deleted');
+    assert.deepEqual(pin.full, { path: [], text: '' });
+    assert.equal(pin.lasso, undefined);
+    assert.equal(pin.restore, undefined);
+    assert.deepEqual(pin.path, pinBody('delete me').path);
+    assert.equal(pin.text, 'delete me');
+    assert.equal(pin.comments.length, 1);
+    assert.equal(await next(h, agent), undefined, 'a deleted pin is never handed to an agent');
+
+    await h.api.request('POST', '/api/comments', sam, { body: 'still deleted', pinId: made.pinId });
+    const after = await h.api.request<{ pins: Pin[] }>('POST', '/api/sync', sam, {});
+    assert.equal(after!.pins.find(p => p.id === made.pinId)!.status, 'deleted');
+  } finally {
+    await h.close();
+  }
+});
+
 test('a reviewer edit brings a read pin back to the agent', async () => {
   const h = await harness();
   try {

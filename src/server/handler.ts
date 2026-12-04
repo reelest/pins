@@ -282,8 +282,8 @@ export function createHandler(opts: HandlerOptions): (req: Request) => Promise<R
   async function patchPin(header: string | null, pinId: string, body: Json): Promise<Response> {
     const { roomId, userId } = member(header);
     const status = body.status;
-    if (status !== 'open' && status !== 'acknowledged' && status !== 'resolved') {
-      throw new HttpError(400, 'status must be open, acknowledged or resolved');
+    if (status !== 'open' && status !== 'acknowledged' && status !== 'resolved' && status !== 'deleted') {
+      throw new HttpError(400, 'status must be open, acknowledged, resolved or deleted');
     }
     const note = typeof body.note === 'string' ? body.note.trim() : '';
     const pin = await store.mutate((db, now) => {
@@ -301,6 +301,12 @@ export function createHandler(opts: HandlerOptions): (req: Request) => Promise<R
       } else {
         p.status = status;
         delete p.resolved;
+      }
+      if (status === 'deleted') {
+        // Keep the tombstone (route, pruned path, text, thread) but drop matching and bulky data.
+        p.full = { path: [], text: '' };
+        delete p.lasso;
+        delete p.restore;
       }
       return p;
     });
