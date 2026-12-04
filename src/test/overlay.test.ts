@@ -382,3 +382,86 @@ test('the toolbar uses the system dark preference when the host has no theme', a
     await h.close();
   }
 });
+
+test('stored toolbar:true from another tab is ignored without a token or explicit toolbar param', async () => {
+  const server = 'http://localhost:8787';
+  const dom = page(pricingHtml(), '');
+  dom.window.localStorage.setItem(`pins:toolbar:${server}`, 'true');
+
+  await mountOn(dom, server);
+  const doc = dom.window.document;
+  assert.equal(doc.getElementById('pins-token-gate'), null);
+  assert.equal(doc.getElementById('pins-root'), null);
+  assert.equal(dom.window.location.search, '');
+
+  // Pressing the shortcut in this tab still opens the token gate on demand.
+  doc.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
+    altKey: true, shiftKey: true, code: 'KeyP', bubbles: true,
+  }));
+  await tick();
+  assert.ok(doc.getElementById('pins-token-gate'));
+  assert.equal(dom.window.location.search, '?toolbar=true');
+});
+
+test('the token gate hides on shortcut and can be dismissed via button, Escape, or backdrop', async () => {
+  const server = 'http://localhost:8787';
+  const dom = page(pricingHtml(), '');
+  await mountOn(dom, server);
+  const doc = dom.window.document;
+  const pressShortcut = () => doc.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
+    altKey: true, shiftKey: true, code: 'KeyP', bubbles: true,
+  }));
+
+  // Open via shortcut, then toggle hidden via shortcut and ensure CSS hides [hidden].
+  pressShortcut();
+  await tick();
+  const gate = doc.getElementById('pins-token-gate')!;
+  assert.ok(gate);
+  assert.match(doc.getElementById('pins-token-style')?.textContent ?? '', /#pins-token-gate\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+
+  pressShortcut();
+  assert.equal(gate.hidden, true);
+  assert.equal(dom.window.localStorage.getItem(`pins:toolbar:${server}`), 'false');
+  assert.equal(dom.window.location.search, '');
+
+  pressShortcut();
+  assert.equal(gate.hidden, false);
+  assert.equal(dom.window.location.search, '?toolbar=true');
+
+  // Dismiss via Cancel button.
+  gate.querySelector<HTMLButtonElement>('.pins-token-cancel')!.click();
+  assert.equal(doc.getElementById('pins-token-gate'), null);
+  assert.equal(dom.window.localStorage.getItem(`pins:toolbar:${server}`), 'false');
+  assert.equal(dom.window.location.search, '');
+
+  // Re-open via shortcut and dismiss via Escape.
+  pressShortcut();
+  await tick();
+  assert.ok(doc.getElementById('pins-token-gate'));
+  doc.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(doc.getElementById('pins-token-gate'), null);
+
+  // Re-open via shortcut and dismiss via backdrop click.
+  pressShortcut();
+  await tick();
+  const gateAgain = doc.getElementById('pins-token-gate')!;
+  gateAgain.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  assert.equal(doc.getElementById('pins-token-gate'), null);
+});
+
+test('a fresh token in the hash replaces an existing token gate', async () => {
+  const h = await harness();
+  try {
+    const dom = page(pricingHtml(), '?toolbar=true');
+    await mountOn(dom, h.base);
+    const doc = dom.window.document;
+    assert.ok(doc.getElementById('pins-token-gate'));
+
+    dom.window.location.hash = `#toolbar=${h.token}`;
+    await mountOn(dom, h.base);
+    assert.equal(doc.getElementById('pins-token-gate'), null);
+    assert.ok(doc.getElementById('pins-root'));
+  } finally {
+    await h.close();
+  }
+});

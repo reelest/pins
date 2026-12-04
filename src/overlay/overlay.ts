@@ -460,7 +460,9 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   const storedToolbarState = toolbarStore.getItem(toolbarKey);
   if (freshToken && !explicitlyOff) tabStore.setItem(tabKey, freshToken);
   const token = freshToken && !explicitlyOff ? freshToken : tabStore.getItem(tabKey);
-  let shouldOpen = !explicitlyOff && (freshToken !== undefined || (storedToolbarState !== null ? storedToolbarState === 'true' : explicitlyOn));
+  // Ignore persisted toolbar:true from another tab unless this tab has a token or URL/hash asks to open it.
+  const effectiveStoredState = storedToolbarState === 'true' && !token && !explicitlyOn ? null : storedToolbarState;
+  let shouldOpen = !explicitlyOff && (freshToken !== undefined || (effectiveStoredState !== null ? effectiveStoredState === 'true' : explicitlyOn));
 
   const updateToolbarUrl = (enabled: boolean): void => {
     const url = new URL(win.location.href);
@@ -476,7 +478,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     toolbarStore.setItem(toolbarKey, 'false');
     shouldOpen = false;
     updateToolbarUrl(false);
-  } else if (explicitlyOn || shouldOpen) {
+  } else if (shouldOpen) {
     if (storedToolbarState !== 'false' || freshToken !== undefined) toolbarStore.setItem(toolbarKey, 'true');
     updateToolbarUrl(true);
   }
@@ -491,14 +493,23 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
       if (state.root) state.root.hidden = !opening;
       toolbarStore.setItem(toolbarKey, opening ? 'true' : 'false');
       updateToolbarUrl(opening);
+      if (opening && state.root?.id === 'pins-token-gate') {
+        state.root.querySelector<HTMLInputElement>('input')?.focus();
+      }
       if (opening && !state.root) void mountOverlay({ ...opts, activate: true }).catch(err => console.error('pins: overlay failed', err));
     };
     shortcut = state;
     shortcutStates.set(doc, state);
     doc.addEventListener('keydown', state.handler);
   }
+  if (shortcut.root && shortcut.root.id === 'pins-token-gate' && token) {
+    shortcut.root.remove();
+    doc.getElementById('pins-token-style')?.remove();
+    shortcut.root = undefined;
+  }
   if (shortcut.root && shouldOpen) {
     shortcut.root.hidden = false;
+    if (shortcut.root.id === 'pins-token-gate') shortcut.root.querySelector<HTMLInputElement>('input')?.focus();
     return;
   }
   if (shortcut.root && explicitlyOff) {
@@ -518,18 +529,50 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   if (!token) {
     const gateStyle = h(doc, 'style', { id: 'pins-token-style' }, `
       #pins-token-gate { position:fixed; inset:0; z-index:2147483646; display:grid; place-items:center; padding:20px; background:rgba(9,9,11,.45); backdrop-filter:blur(2px); font:14px/1.5 Inter,"DM Sans",system-ui,sans-serif; color:#18181b; }
+      #pins-token-gate[hidden] { display:none; }
       #pins-token-gate * { box-sizing:border-box; font:inherit; }
       #pins-token-gate .pins-token-card { width:min(440px,100%); padding:26px; background:#fff; border:1px solid #e4e4e7; border-radius:14px; box-shadow:0 24px 64px rgba(0,0,0,.22); }
-      #pins-token-gate h2 { margin:0 0 8px; font-size:18px; line-height:1.35; }
+      #pins-token-gate .pins-token-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 8px; }
+      #pins-token-gate h2 { margin:0; font-size:18px; line-height:1.35; }
       #pins-token-gate p { margin:0 0 18px; color:#71717a; }
       #pins-token-gate label { display:block; margin-bottom:6px; font-weight:600; }
       #pins-token-gate input { width:100%; height:42px; padding:9px 12px; border:1px solid #e4e4e7; border-radius:7px; }
-      #pins-token-gate button { min-height:38px; margin-top:14px; padding:8px 14px; border:0; border-radius:7px; background:#18181b; color:#fff; font-weight:600; cursor:pointer; }
+      #pins-token-gate .pins-token-actions { display:flex; align-items:center; gap:10px; margin-top:14px; }
+      #pins-token-gate button { min-height:38px; padding:8px 14px; border:0; border-radius:7px; background:#18181b; color:#fff; font-weight:600; cursor:pointer; }
+      #pins-token-gate .pins-token-cancel { background:#fff; color:#18181b; border:1px solid #e4e4e7; }
+      #pins-token-gate .pins-token-close { display:grid; place-items:center; width:34px; height:34px; min-height:34px; padding:0; border:0; border-radius:7px; background:transparent; color:#71717a; font-size:22px; font-weight:400; }
+      #pins-token-gate .pins-token-close:hover, #pins-token-gate .pins-token-cancel:hover { background:#f4f4f5; color:#18181b; }
       #pins-token-gate .pins-token-error { min-height:20px; margin-top:8px; color:#be123c; font-size:12px; }
+      #pins-token-gate.pins-theme-dark { background:rgba(9,9,11,.72); color:#f4f4f5; }
+      #pins-token-gate.pins-theme-dark .pins-token-card { background:#18181b; border-color:#3f3f46; }
+      #pins-token-gate.pins-theme-dark h2 { color:#f4f4f5; }
+      #pins-token-gate.pins-theme-dark p { color:#a1a1aa; }
+      #pins-token-gate.pins-theme-dark label { color:#e4e4e7; }
+      #pins-token-gate.pins-theme-dark input { background:#09090b; color:#f4f4f5; border-color:#52525b; }
+      #pins-token-gate.pins-theme-dark button[type="submit"] { background:#f4f4f5; color:#18181b; }
+      #pins-token-gate.pins-theme-dark .pins-token-cancel { background:#09090b; color:#f4f4f5; border-color:#52525b; }
+      #pins-token-gate.pins-theme-dark .pins-token-close { color:#a1a1aa; }
+      #pins-token-gate.pins-theme-dark .pins-token-close:hover, #pins-token-gate.pins-theme-dark .pins-token-cancel:hover { background:#27272a; color:#fff; }
     `);
     const tokenInput = h(doc, 'input', { type: 'password', autocomplete: 'off', placeholder: 'Paste the room token', required: '' });
     const error = h(doc, 'div', { class: 'pins-token-error', role: 'status' });
     const submitToken = h(doc, 'button', { type: 'submit' }, 'Connect');
+    let gate!: HTMLElement;
+    const onGateEscape = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || gate.hidden) return;
+      event.preventDefault();
+      dismissGate();
+    };
+    const dismissGate = (): void => {
+      doc.removeEventListener('keydown', onGateEscape);
+      toolbarStore.setItem(toolbarKey, 'false');
+      updateToolbarUrl(false);
+      gate.remove();
+      gateStyle.remove();
+      if (shortcut && shortcut.root === gate) shortcut.root = undefined;
+    };
+    const cancelGate = h(doc, 'button', { type: 'button', class: 'pins-token-cancel', onclick: dismissGate }, 'Cancel');
+    const closeGate = h(doc, 'button', { type: 'button', class: 'pins-token-close', 'aria-label': 'Close', title: 'Close', onclick: dismissGate }, '×');
     const form = h(doc, 'form', { onsubmit: async (event: Event) => {
       event.preventDefault();
       const value = tokenInput.value.trim();
@@ -543,6 +586,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
         tabStore.setItem(tabKey, value);
         toolbarStore.setItem(toolbarKey, 'true');
         updateToolbarUrl(true);
+        doc.removeEventListener('keydown', onGateEscape);
         gate.remove();
         gateStyle.remove();
         if (shortcut) shortcut.root = undefined;
@@ -551,10 +595,20 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
         error.textContent = (err as Error).message;
         submitToken.disabled = false;
       }
-    } }, h(doc, 'label', {}, 'Room token'), tokenInput, submitToken, error);
-    const gate = h(doc, 'div', { id: 'pins-token-gate' }, h(doc, 'div', { class: 'pins-token-card' },
-      h(doc, 'h2', {}, 'Connect review pins'), h(doc, 'p', {}, 'Enter the room token for this site. It will be saved for this browser tab.'), form));
+    } }, h(doc, 'label', {}, 'Room token'), tokenInput,
+      h(doc, 'div', { class: 'pins-token-actions' }, submitToken, cancelGate), error);
+    gate = h(doc, 'div', {
+      id: 'pins-token-gate',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-label': 'Connect review pins',
+      onclick: (event: Event) => { if (event.target === gate) dismissGate(); },
+    }, h(doc, 'div', { class: 'pins-token-card' },
+      h(doc, 'div', { class: 'pins-token-head' }, h(doc, 'h2', {}, 'Connect review pins'), closeGate),
+      h(doc, 'p', {}, 'Enter the room token for this site. It will be saved for this browser tab.'),
+      form));
     gate.classList.toggle('pins-theme-dark', darkMode);
+    doc.addEventListener('keydown', onGateEscape);
     doc.head.append(gateStyle);
     doc.body.append(gate);
     shortcut.root = gate;
