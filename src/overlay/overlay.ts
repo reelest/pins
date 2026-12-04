@@ -27,9 +27,9 @@ interface Me { authId: string; userId: number; name: string }
 interface Member { id: number; name: string }
 type Mode = 'off' | 'click' | 'lasso';
 type Target =
-  | { kind: 'element'; el: Element }
-  | { kind: 'lasso'; els: Element[]; outline: Rect }
-  | { kind: 'screen' };
+  | { kind: 'element'; el: Element; pinId?: string }
+  | { kind: 'lasso'; els: Element[]; outline: Rect; pinId?: string }
+  | { kind: 'screen'; pinId?: string };
 interface Placed { pin: Pin; els: Element[] }
 type Child = Node | string | null | undefined | false;
 type H2C = (el: Element, opts?: Record<string, number>) => Promise<HTMLCanvasElement>;
@@ -122,14 +122,21 @@ function h<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function toolbarIcon(doc: Document, name: 'select' | 'lasso' | 'comment' | 'list' | 'refresh' | 'share'): SVGSVGElement {
+function toolbarIcon(doc: Document, name: 'select' | 'lasso' | 'comment' | 'list' | 'refresh' | 'share' | 'edit' | 'drag' | 'theme-dark' | 'theme-light' | 'switch-room' | 'chevron-left' | 'chevron-right'): SVGSVGElement {
   const shapes: Record<typeof name, string> = {
     select: 'M5 3l14 11-7 .7-3.5 6.3L5 3z',
     lasso: 'M4 5.5h16v13H4z M8 9h8v6H8z',
     comment: 'M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-5.5a7.5 7.5 0 1 1 17-4z',
     list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
-    refresh: 'M20 7v5h-5M4 17v-5h5M5.6 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.4-3',
+    refresh: 'M21 2v6h-6M3 12a9 9 0 0 1 15.6-6.4L21 8M3 22v-6h6m12-4a9 9 0 0 1-15.6 6.4L3 16',
     share: 'M12 15V3m0 0L7 8m5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6',
+    edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z',
+    drag: 'M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01',
+    'theme-dark': 'M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z',
+    'theme-light': 'M12 3v2m0 14v2M5.64 5.64l1.42 1.42m9.88 9.88 1.42 1.42M3 12h2m14 0h2M5.64 18.36l1.42-1.42m9.88-9.88 1.42-1.42M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+    'switch-room': 'M10 17l5-5-5-5m5 5H3M21 19V5a2 2 0 0 0-2-2h-6v18h6a2 2 0 0 0 2-2Z',
+    'chevron-left': 'm15 18-6-6 6-6',
+    'chevron-right': 'm9 18 6-6-6-6',
   };
   const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
@@ -166,6 +173,9 @@ const CSS = `
 #pins-root .pins-scrim { position: fixed; inset: 0; z-index: 2147482999; padding: 0; border: 0; background: rgba(9,9,11,.38); backdrop-filter: blur(1px); cursor: default; }
 #pins-root .pins-scrim[hidden] { display: none; }
 #pins-root .pins-panel { position: fixed; right: 0; top: 0; width: min(460px, calc(100vw - 24px)); height: 100vh; height: 100dvh; overflow: auto; overscroll-behavior: contain; background: #fff; color: #09090b; border-left: 1px solid #e4e4e7; border-radius: 12px 0 0 12px; padding: 28px; box-shadow: -12px 0 32px rgba(0,0,0,.12); z-index: 2147483000; animation: pins-drawer-in .18s ease-out; }
+#pins-root .pins-panel.pins-list-panel { top: 72px; right: 20px; left: auto; bottom: auto; width: min(460px, calc(100vw - 24px)); height: min(760px, calc(100dvh - 88px)); min-width: 300px; min-height: 260px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); resize: both; border: 1px solid #e4e4e7; border-radius: 12px; }
+#pins-root .pins-list-drag-handle { cursor: grab; touch-action: none; }
+#pins-root .pins-list-drag-handle:active { cursor: grabbing; }
 #pins-root .pins-panel.pins-panel-dialog { top: 50%; right: auto; left: 50%; width: min(540px, calc(100vw - 32px)); height: auto; max-height: min(86vh, 780px); max-height: min(86dvh, 780px); transform: translate(-50%, -50%); overflow: auto; border: 1px solid #e4e4e7; border-radius: 14px; padding: 28px; box-shadow: 0 24px 64px rgba(0,0,0,.22); animation: pins-dialog-in .16s ease-out; }
 #pins-root .pins-panel[hidden] { display: none; }
 #pins-root .pins-panel input, #pins-root .pins-panel textarea { display: block; width: 100%; min-height: 40px; margin: 8px 0 12px; padding: 9px 12px; color: #18181b; background: #fff; border: 1px solid #e4e4e7; border-radius: 7px; font-size: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.03); }
@@ -210,9 +220,11 @@ const CSS = `
 #pins-root .pins-row-main:focus-visible { border-radius: 6px; }
 #pins-root .pins-list-comments { margin: 10px 0 0 36px; padding-top: 8px; border-top: 1px solid #f4f4f5; }
 #pins-root .pins-list-comment { margin-top: 8px; padding-left: 10px; border-left: 2px solid #e4e4e7; }
+#pins-root .pins-list-comment.reply { margin-left: 12px; }
 #pins-root .pins-list-meta { display: flex; align-items: center; gap: 7px; color: #71717a; font-size: 11px; }
 #pins-root .pins-list-meta strong { color: #52525b; font-size: 11px; font-weight: 600; }
-#pins-root .pins-list-body { margin-top: 3px; color: #3f3f46; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+#pins-root .pins-list-body { display: -webkit-box; margin-top: 3px; color: #3f3f46; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+#pins-root .pins-view-more { margin-top: 8px; padding-left: 0; font-size: 12px; }
 #pins-root .pins-panel-actions { display: flex; justify-content: space-between; align-items: center; margin: -10px 0 18px; }
 #pins-root .pins-details { margin: 0 0 24px; padding: 16px; background: #fafafa; border: 1px solid #e4e4e7; border-radius: 10px; }
 #pins-root .pins-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin: 14px 0 18px; }
@@ -239,8 +251,8 @@ const CSS = `
 #pins-root .pins-dialog-intro { margin: -8px 0 16px; color: #71717a; font-size: 13px; line-height: 1.55; }
 #pins-root .pins-section-label { display: block; margin: 16px 0 6px; color: #3f3f46; font-size: 13px; font-weight: 600; }
 #pins-root .pins-format-toolbar { position: fixed; z-index: 2147483002; width: 238px; padding: 14px; background: #fff; border: 1px solid #e4e4e7; border-radius: 11px; box-shadow: 0 8px 28px rgba(0,0,0,.2); }
-#pins-root .pins-selection-toolbar { position: fixed; z-index: 2147483002; display: flex; align-items: center; gap: 8px; padding: 8px; background: #fff; border: 1px solid #e4e4e7; border-radius: 11px; box-shadow: 0 8px 28px rgba(0,0,0,.2); }
-#pins-root .pins-selection-label { padding: 0 8px; color: #52525b; font-size: 12px; font-weight: 600; }
+#pins-root .pins-selection-toolbar { position: fixed; z-index: 2147483002; display: flex; align-items: center; gap: 4px; padding: 4px; background: #fff; border: 1px solid #e4e4e7; border-radius: 11px; box-shadow: 0 8px 28px rgba(0,0,0,.2); }
+#pins-root .pins-selection-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 #pins-root .pins-format-title { margin-bottom: 10px; color: #52525b; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 #pins-root .pins-format-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
 #pins-root .pins-format-toolbar label { color: #3f3f46; font-size: 12px; font-weight: 500; }
@@ -256,8 +268,9 @@ const CSS = `
 #pins-root .pins-field input { margin-top: 6px; }
 #pins-root .pins-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 #pins-root .pins-actions .primary { margin-left: auto; min-width: 100px; }
-#pins-root .pins-bar { gap: 8px; padding: 8px; }
-#pins-root .pins-tool-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding: 7px 12px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #27272a; cursor: pointer; font-size: 13px; font-weight: 550; white-space: nowrap; }
+#pins-root .pins-bar { gap: 3px; padding: 3.5px; max-width: calc(100vw - 16px); flex-wrap: wrap; }
+#pins-root .pins-tool-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0; width: 38px; min-width: 38px; height: 38px; min-height: 38px; padding: 7px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #27272a; cursor: pointer; font-size: 13px; font-weight: 550; white-space: nowrap; }
+#pins-root .pins-tool-btn > span { display: none; }
 #pins-root .pins-tool-btn:hover { background: #f4f4f5; }
 #pins-root .pins-tool-btn[aria-pressed="true"] { background: #18181b; color: #fff; }
 #pins-root .pins-tool-btn svg { display: block; flex: 0 0 auto; }
@@ -265,6 +278,78 @@ const CSS = `
 #pins-root .pins-tool-btn.primary:hover { background: #27272a; }
 #pins-root .pins-tool-btn.share { width: 38px; padding: 7px; }
 #pins-root .pins-tool-btn.share span { display: none; }
+#pins-root .pins-drag-handle { cursor: grab; touch-action: none; }
+#pins-root .pins-bar-dragging, #pins-root .pins-drag-handle:active { cursor: grabbing; }
+#pins-root .pins-selection-toolbar .pins-btn { display: grid; place-items: center; width: 40px; min-width: 40px; height: 40px; padding: 4px; }
+#pins-root .pins-pin-nav { display: inline-flex; align-items: center; gap: 1px; margin: 0 2px; }
+#pins-root .pins-pin-nav .pins-tool-btn { width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 3px; }
+#pins-root .pins-pin-count { min-width: 38px; color: #52525b; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#pins-root.pins-theme-dark .pins-pin-count { color: #d4d4d8; }
+#pins-root .pins-head-actions { display: flex; align-items: center; gap: 3px; }
+#pins-root .pins-list-bottom-space { height: 72px; flex: 0 0 72px; }
+#pins-root.pins-theme-dark { color-scheme: dark; color: #f4f4f5; }
+#pins-root.pins-theme-dark .pins-bar,
+#pins-root.pins-theme-dark .pins-panel,
+#pins-root.pins-theme-dark .pins-selection-toolbar,
+#pins-root.pins-theme-dark .pins-format-toolbar { background: #18181b; color: #f4f4f5; border-color: #3f3f46; }
+#pins-root.pins-theme-dark .pins-head { background: rgba(24,24,27,.96); border-color: #3f3f46; }
+#pins-root.pins-theme-dark .pins-head strong,
+#pins-root.pins-theme-dark .pins-meta strong,
+#pins-root.pins-theme-dark .pins-comment-body,
+#pins-root.pins-theme-dark .pins-row-title,
+#pins-root.pins-theme-dark .pins-detail-grid dd { color: #f4f4f5; }
+#pins-root.pins-theme-dark .pins-status,
+#pins-root.pins-theme-dark .pins-selection-label,
+#pins-root.pins-theme-dark .pins-meta,
+#pins-root.pins-theme-dark .pins-small,
+#pins-root.pins-theme-dark .pins-list-meta,
+#pins-root.pins-theme-dark .pins-list-body,
+#pins-root.pins-theme-dark .pins-row-route,
+#pins-root.pins-theme-dark .pins-dialog-intro,
+#pins-root.pins-theme-dark .pins-section-label,
+#pins-root.pins-theme-dark .pins-detail-grid dt,
+#pins-root.pins-theme-dark .pins-shot figcaption,
+#pins-root.pins-theme-dark .pins-format-title,
+#pins-root.pins-theme-dark .pins-format-caption,
+#pins-root.pins-theme-dark .pins-format-value,
+#pins-root.pins-theme-dark .pins-reply-hint,
+#pins-root.pins-theme-dark .pins-edit { color: #a1a1aa; }
+#pins-root.pins-theme-dark .pins-btn,
+#pins-root.pins-theme-dark .pins-panel input,
+#pins-root.pins-theme-dark .pins-panel textarea { background: #09090b; color: #f4f4f5; border-color: #52525b; }
+#pins-root.pins-theme-dark .pins-btn.primary,
+#pins-root.pins-theme-dark .pins-btn[aria-pressed="true"] { background: #f4f4f5; color: #18181b; border-color: #f4f4f5; }
+#pins-root.pins-theme-dark .pins-tool-btn { color: #e4e4e7; }
+#pins-root.pins-theme-dark .pins-tool-btn:hover,
+#pins-root.pins-theme-dark .pins-icon-btn:hover,
+#pins-root.pins-theme-dark .pins-link:hover { background: #27272a; color: #fff; }
+#pins-root.pins-theme-dark .pins-tool-btn[aria-pressed="true"] { background: #f4f4f5; color: #18181b; }
+#pins-root.pins-theme-dark .pins-icon-btn,
+#pins-root.pins-theme-dark .pins-link { color: #d4d4d8; }
+#pins-root.pins-theme-dark .pins-row,
+#pins-root.pins-theme-dark .pins-details,
+#pins-root.pins-theme-dark .pins-shot,
+#pins-root.pins-theme-dark .pins-reply-hint,
+#pins-root.pins-theme-dark .pins-edit { background: #202024; border-color: #3f3f46; color: #e4e4e7; }
+#pins-root.pins-theme-dark .pins-row:hover { background: #27272a; border-color: #71717a; }
+#pins-root.pins-theme-dark .pins-c,
+#pins-root.pins-theme-dark .pins-list-comments { border-color: #3f3f46; }
+#pins-root.pins-theme-dark .pins-list-comment,
+#pins-root.pins-theme-dark .pins-c.reply { border-left-color: #52525b; }
+#pins-root.pins-theme-dark .pins-row-index,
+#pins-root.pins-theme-dark .pins-pill,
+#pins-root.pins-theme-dark .pins-pill.resolved { background: #3f3f46; color: #e4e4e7; }
+#pins-root.pins-theme-dark .pins-pill.open { background: #431407; color: #fdba74; }
+#pins-root.pins-theme-dark .pins-pill.stale { background: #4c0519; color: #fda4af; }
+#pins-root.pins-theme-dark .pins-empty { border-color: #52525b; color: #a1a1aa; }
+#pins-root.pins-theme-dark .pins-shot img { background: #09090b; }
+#pins-root.pins-theme-dark .pins-unread { background: #4c0519; color: #fda4af; }
+#pins-token-gate.pins-theme-dark { background: rgba(9,9,11,.72); color: #f4f4f5; }
+#pins-token-gate.pins-theme-dark .pins-token-card { background: #18181b; border-color: #3f3f46; }
+#pins-token-gate.pins-theme-dark h2 { color: #f4f4f5; }
+#pins-token-gate.pins-theme-dark p { color: #a1a1aa; }
+#pins-token-gate.pins-theme-dark label { color: #e4e4e7; }
+#pins-token-gate.pins-theme-dark input { background: #09090b; color: #f4f4f5; border-color: #52525b; }
 .pins-hover { outline: 3px solid #e11d48 !important; outline-offset: 3px; }
 html.pins-lasso-mode body *:not(#pins-root):not(#pins-root *) { cursor: crosshair !important; }
 html.pins-lasso-drag body *:not(#pins-root):not(#pins-root *) { cursor: grabbing !important; }
@@ -272,7 +357,7 @@ html.pins-lasso-drag body *:not(#pins-root):not(#pins-root *) { cursor: grabbing
 @keyframes pins-dialog-in { from { opacity: 0; transform: translate(-50%, -48%) scale(.985); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
 @keyframes pins-highlight-pulse { from { opacity: .55; } to { opacity: 1; } }
 @media (max-width: 600px) {
-  #pins-root .pins-bar { left: 8px; right: 8px; bottom: 8px; justify-content: center; gap: 4px; padding: 5px; }
+  #pins-root .pins-bar { left: 8px; right: 8px; bottom: 8px; justify-content: center; gap: 2px; padding: 2.5px; }
   #pins-root .pins-tool-btn { min-height: 36px; gap: 4px; padding: 5px 7px; font-size: 11px; }
   #pins-root .pins-tool-btn svg { width: 16px; height: 16px; }
   #pins-root .pins-tool-btn.share { width: 34px; }
@@ -280,6 +365,7 @@ html.pins-lasso-drag body *:not(#pins-root):not(#pins-root *) { cursor: grabbing
   #pins-root .pins-tool-btn span { display: none; }
   #pins-root .pins-tool-btn { width: 38px; padding: 5px; }
   #pins-root .pins-panel { width: 100vw; border-radius: 0; padding: 20px; }
+  #pins-root .pins-panel.pins-list-panel { top: 8px; right: auto; left: 8px; bottom: auto; width: calc(100vw - 16px); height: min(76dvh, calc(100dvh - 16px)); min-width: 0; min-height: 220px; border-radius: 12px; }
   #pins-root .pins-panel.pins-panel-dialog { top: 50%; right: auto; left: 50%; width: calc(100vw - 24px); max-height: calc(100dvh - 32px); border-radius: 14px; padding: 20px; }
   #pins-root .pins-head { top: -20px; margin: -20px -20px 16px; padding: 16px 20px 14px; }
   #pins-root .pins-panel-dialog .pins-head { top: -20px; margin: -20px -20px 16px; }
@@ -299,10 +385,15 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   let toolbarStore: Storage;
   try { toolbarStore = opts.toolbarStorage ?? win.localStorage; }
   catch { toolbarStore = tabStore; }
+  let darkMode = false;
   const live = opts.live !== false;
 
   const tabKey = `pins:token:${server}`;
   const toolbarKey = `pins:toolbar:${server}`;
+  const themeKey = `pins:theme:${server}`;
+  const toolbarPositionKey = `pins:position:${server}`;
+  const listGeometryKey = `pins:list-geometry:${server}`;
+  darkMode = toolbarStore.getItem(themeKey) === 'dark';
   const hashToolbar = readToken(win.location.hash);
   const params = new URLSearchParams(win.location.search);
   const queryToolbar = params.get('toolbar');
@@ -338,7 +429,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   if (!shortcut) {
     const state: ShortcutState = { handler: () => undefined };
     state.handler = (event: KeyboardEvent): void => {
-      if (!event.altKey || !event.shiftKey || event.key.toLowerCase() !== 'p') return;
+      if (!event.altKey || !event.shiftKey || (event.code !== 'KeyP' && event.key.toLowerCase() !== 'p')) return;
       event.preventDefault();
       const opening = !state.root || state.root.hidden;
       if (state.root) state.root.hidden = !opening;
@@ -407,6 +498,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     } }, h(doc, 'label', {}, 'Room token'), tokenInput, submitToken, error);
     const gate = h(doc, 'div', { id: 'pins-token-gate' }, h(doc, 'div', { class: 'pins-token-card' },
       h(doc, 'h2', {}, 'Connect review pins'), h(doc, 'p', {}, 'Enter the room token for this site. It will be saved for this browser tab.'), form));
+    gate.classList.toggle('pins-theme-dark', darkMode);
     doc.head.append(gateStyle);
     doc.body.append(gate);
     shortcut.root = gate;
@@ -435,6 +527,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   let formatOnScroll: (() => void) | undefined;
   let cancelActive: (() => void) | undefined;
   let activeThreadPinId: string | null = null;
+  let activeToolbarPinId: string | null = null;
   const screenshotCache = new Map<string, { mode: 'page' | 'component'; dataUrl: string; created: string }[]>();
   let timer: number | undefined;
   let observer: MutationObserver | undefined;
@@ -456,27 +549,53 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   // ---- DOM scaffolding ----
   const style = h(doc, 'style', { id: 'pins-style' }, CSS);
   const bar = h(doc, 'div', { class: 'pins-bar' });
-  const status = h(doc, 'span', { class: 'pins-status' });
+  const status = h(doc, 'span', { class: 'pins-status', role: 'status', 'aria-label': 'Current pin and pin count', 'aria-live': 'polite' });
   const layer = h(doc, 'div', { class: 'pins-layer' });
   const scrim = h(doc, 'button', { class: 'pins-scrim', type: 'button', 'aria-label': 'Close comment dialog', hidden: '', onclick: () => { if (panel.classList.contains('pins-panel-dialog')) closePanel(); } });
   const panel = h(doc, 'div', { class: 'pins-panel', role: 'dialog', 'aria-modal': 'false', hidden: '' });
   const box = h(doc, 'div', { class: 'pins-box', hidden: '' });
   const root = h(doc, 'div', { id: 'pins-root' }, bar, layer, scrim, panel, box);
+  root.classList.toggle('pins-theme-dark', darkMode);
   shortcut.root = root;
 
   const setStatus = (text: string): void => { status.textContent = text; };
-  const summary = (): string => `${placed.length} shown · ${stale.length} stale · ${pins.length} total`;
+  const summary = (): string => {
+    const index = placed.findIndex(item => item.pin.id === activeToolbarPinId);
+    return `${index < 0 ? 0 : index + 1} / ${placed.length}`;
+  };
   const inRoot = (t: EventTarget | null): boolean => t !== null && root.contains(t as Node);
   const pageRect = (el: Element): Rect => {
     const r = el.getBoundingClientRect();
     return { x: r.left + win.scrollX, y: r.top + win.scrollY, w: r.width, h: r.height };
   };
   const nameOf = (id: number): string => members.find(m => m.id === id)?.name ?? `#${id}`;
-  const head = (title: string): HTMLElement =>
-    h(doc, 'div', { class: 'pins-head' }, h(doc, 'strong', {}, title), ' ', h(doc, 'button', { class: 'pins-icon-btn', 'aria-label': 'Close', onclick: () => closePanel() }, '×'));
+  const switchRoom = (): void => {
+    tabStore.removeItem(tabKey);
+    localStore.removeItem(meKey);
+    toolbarStore.setItem(toolbarKey, 'true');
+    updateToolbarUrl(true);
+    win.location.reload();
+  };
+  const roomAction = (): HTMLElement => h(doc, 'button', {
+    class: 'pins-icon-btn', type: 'button', title: 'Switch room / sign out', 'aria-label': 'Switch room / sign out', onclick: switchRoom,
+  }, toolbarIcon(doc, 'switch-room'));
+  const head = (title: string, showRoomAction = false, draggable = false): HTMLElement =>
+    h(doc, 'div', {
+      class: `pins-head${draggable ? ' pins-list-drag-handle' : ''}`,
+      onpointerdown: draggable ? (event: PointerEvent) => startListPanelDrag(event) : undefined,
+    }, h(doc, 'strong', {}, title), h(doc, 'div', { class: 'pins-head-actions' }, ...(showRoomAction ? [roomAction()] : []), h(doc, 'button', { class: 'pins-icon-btn', type: 'button', 'aria-label': 'Close', title: 'Close', onclick: () => closePanel() }, '×')));
   const openPanel = (...nodes: (Node | string)[]): void => {
     panel.replaceChildren(...nodes);
     panel.classList.remove('pins-panel-dialog');
+    if (panel.classList.contains('pins-list-panel')) {
+      panel.classList.remove('pins-list-panel');
+      panel.style.left = '';
+      panel.style.top = '';
+      panel.style.right = '';
+      panel.style.bottom = '';
+      panel.style.width = '';
+      panel.style.height = '';
+    }
     const title = panel.querySelector('.pins-head strong')?.textContent;
     if (title) panel.setAttribute('aria-label', title);
     panel.hidden = false;
@@ -539,19 +658,188 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   }
 
   const modeBtns = {
-    click: h(doc, 'button', { class: 'pins-tool-btn', 'aria-pressed': 'false', title: 'Select an element', onclick: () => setMode(mode === 'click' ? 'off' : 'click') }, toolbarIcon(doc, 'select'), h(doc, 'span', {}, 'Select')),
-    lasso: h(doc, 'button', { class: 'pins-tool-btn', 'aria-pressed': 'false', title: 'Draw around elements', onclick: () => setMode(mode === 'lasso' ? 'off' : 'lasso') }, toolbarIcon(doc, 'lasso'), h(doc, 'span', {}, 'Lasso')),
+    click: h(doc, 'button', { class: 'pins-tool-btn', type: 'button', 'aria-label': 'Select an element', 'aria-pressed': 'false', title: 'Select an element', onclick: () => setMode(mode === 'click' ? 'off' : 'click') }, toolbarIcon(doc, 'select')),
+    lasso: h(doc, 'button', { class: 'pins-tool-btn', type: 'button', 'aria-label': 'Draw around elements', 'aria-pressed': 'false', title: 'Draw around elements', onclick: () => setMode(mode === 'lasso' ? 'off' : 'lasso') }, toolbarIcon(doc, 'lasso')),
   };
+  const dragHandle = h(doc, 'button', {
+    class: 'pins-tool-btn pins-drag-handle', type: 'button', title: 'Drag to move toolbar', 'aria-label': 'Drag to move toolbar',
+    onpointerdown: (event: PointerEvent) => startToolbarDrag(event),
+    onkeydown: (event: KeyboardEvent) => moveToolbarByKeyboard(event),
+  }, toolbarIcon(doc, 'drag'));
+  const commentButton = h(doc, 'button', { class: 'pins-tool-btn', type: 'button', title: 'Add a page comment', 'aria-label': 'Add a page comment', onclick: () => openCommentDialog({ kind: 'screen' }) }, toolbarIcon(doc, 'comment'));
+  const listButton = h(doc, 'button', { class: 'pins-tool-btn', type: 'button', title: 'Open review pins', 'aria-label': 'Open review pins', onclick: () => showList() }, toolbarIcon(doc, 'list'));
+  const refreshButton = h(doc, 'button', { class: 'pins-tool-btn', type: 'button', title: 'Refresh pins', 'aria-label': 'Refresh pins', onclick: () => void refresh() }, toolbarIcon(doc, 'refresh'));
+  const themeButton = h(doc, 'button', {
+    class: 'pins-tool-btn', type: 'button', title: darkMode ? 'Switch to light mode' : 'Switch to dark mode',
+    'aria-label': darkMode ? 'Switch to light mode' : 'Switch to dark mode',
+    onclick: () => {
+      darkMode = !darkMode;
+      root.classList.toggle('pins-theme-dark', darkMode);
+      toolbarStore.setItem(themeKey, darkMode ? 'dark' : 'light');
+      themeButton.title = darkMode ? 'Switch to light mode' : 'Switch to dark mode';
+      themeButton.setAttribute('aria-label', themeButton.title);
+      themeButton.replaceChildren(toolbarIcon(doc, darkMode ? 'theme-light' : 'theme-dark'));
+    },
+  }, toolbarIcon(doc, darkMode ? 'theme-light' : 'theme-dark'));
+  const previousPinButton = h(doc, 'button', {
+    class: 'pins-tool-btn', type: 'button', title: 'Previous pin', 'aria-label': 'Previous pin',
+    onclick: () => navigatePin(-1),
+  }, toolbarIcon(doc, 'chevron-left'));
+  const nextPinButton = h(doc, 'button', {
+    class: 'pins-tool-btn', type: 'button', title: 'Next pin', 'aria-label': 'Next pin',
+    onclick: () => navigatePin(1),
+  }, toolbarIcon(doc, 'chevron-right'));
+  const pinNavigator = h(doc, 'div', { class: 'pins-pin-nav', role: 'group', 'aria-label': 'Navigate pins' }, previousPinButton, status, nextPinButton);
+  pinNavigator.addEventListener('keydown', event => {
+    if (event.key === 'ArrowLeft') { event.preventDefault(); navigatePin(-1); }
+    if (event.key === 'ArrowRight') { event.preventDefault(); navigatePin(1); }
+  });
+
+  let draggingToolbar: { pointerId: number; offsetX: number; offsetY: number } | undefined;
+  let draggingListPanel: { pointerId: number; offsetX: number; offsetY: number } | undefined;
+  function clampListPanel(persist: boolean): void {
+    const rect = panel.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const availableWidth = Math.max(1, win.innerWidth - 16);
+    const availableHeight = Math.max(1, win.innerHeight - 16);
+    const width = Math.min(rect.width, availableWidth);
+    const height = Math.min(rect.height, availableHeight);
+    if (width !== rect.width) panel.style.width = `${width}px`;
+    if (height !== rect.height) panel.style.height = `${height}px`;
+    const left = Math.max(8, Math.min(Math.max(8, win.innerWidth - width - 8), rect.left));
+    const top = Math.max(8, Math.min(Math.max(8, win.innerHeight - height - 8), rect.top));
+    panel.style.left = `${left}px`;
+    panel.style.top = `${top}px`;
+    panel.style.right = 'auto';
+    panel.style.bottom = 'auto';
+    if (persist) toolbarStore.setItem(listGeometryKey, JSON.stringify({ left, top, width, height }));
+  }
+  function startListPanelDrag(event: PointerEvent): void {
+    const target = event.target as Element | null;
+    if (event.button !== 0 || target?.closest('button, input, textarea, a')) return;
+    event.preventDefault();
+    const rect = panel.getBoundingClientRect();
+    panel.style.left = `${rect.left}px`;
+    panel.style.top = `${rect.top}px`;
+    panel.style.right = 'auto';
+    panel.style.bottom = 'auto';
+    draggingListPanel = { pointerId: event.pointerId, offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top };
+    panel.classList.add('pins-list-panel-dragging');
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+  }
+  function restoreListPanelGeometry(): void {
+    panel.classList.add('pins-list-panel');
+    try {
+      const saved = JSON.parse(toolbarStore.getItem(listGeometryKey) ?? 'null') as { left?: unknown; top?: unknown; width?: unknown; height?: unknown } | null;
+      if (!saved || ![saved.left, saved.top, saved.width, saved.height].every(value => typeof value === 'number' && Number.isFinite(value))) return;
+      panel.style.left = `${saved.left}px`;
+      panel.style.top = `${saved.top}px`;
+      panel.style.right = 'auto';
+      panel.style.bottom = 'auto';
+      panel.style.width = `${saved.width}px`;
+      panel.style.height = `${saved.height}px`;
+    } catch { /* Ignore malformed saved panel geometry. */ }
+  }
+  win.addEventListener('pointermove', event => {
+    if (!draggingListPanel || event.pointerId !== draggingListPanel.pointerId) return;
+    panel.style.left = `${event.clientX - draggingListPanel.offsetX}px`;
+    panel.style.top = `${event.clientY - draggingListPanel.offsetY}px`;
+    clampListPanel(false);
+  });
+  const stopListPanelDrag = (event: PointerEvent): void => {
+    if (!draggingListPanel || event.pointerId !== draggingListPanel.pointerId) return;
+    draggingListPanel = undefined;
+    panel.classList.remove('pins-list-panel-dragging');
+    clampListPanel(true);
+  };
+  win.addEventListener('pointerup', stopListPanelDrag);
+  win.addEventListener('pointercancel', stopListPanelDrag);
+  win.addEventListener('resize', () => {
+    if (panel.classList.contains('pins-list-panel')) clampListPanel(true);
+  });
+  const listPanelResizeObserver = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => {
+    if (panel.classList.contains('pins-list-panel') && !draggingListPanel) clampListPanel(true);
+  });
+  listPanelResizeObserver?.observe(panel);
+
+  function clampToolbarPosition(persist: boolean): void {
+    const rect = bar.getBoundingClientRect();
+    const maxLeft = Math.max(8, win.innerWidth - rect.width - 8);
+    const maxTop = Math.max(8, win.innerHeight - rect.height - 8);
+    const left = Math.max(8, Math.min(maxLeft, rect.left));
+    const top = Math.max(8, Math.min(maxTop, rect.top));
+    bar.style.left = `${left}px`;
+    bar.style.top = `${top}px`;
+    bar.style.right = 'auto';
+    bar.style.bottom = 'auto';
+    if (persist) toolbarStore.setItem(toolbarPositionKey, JSON.stringify({ x: left, y: top }));
+  }
+  function startToolbarDrag(event: PointerEvent): void {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const rect = bar.getBoundingClientRect();
+    bar.style.left = `${rect.left}px`;
+    bar.style.top = `${rect.top}px`;
+    bar.style.right = 'auto';
+    bar.style.bottom = 'auto';
+    draggingToolbar = { pointerId: event.pointerId, offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top };
+    root.classList.add('pins-bar-dragging');
+    dragHandle.setPointerCapture?.(event.pointerId);
+  }
+  function moveToolbarByKeyboard(event: KeyboardEvent): void {
+    const step = event.shiftKey ? 32 : 12;
+    const delta: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    const move = delta[event.key];
+    if (!move) return;
+    event.preventDefault();
+    const rect = bar.getBoundingClientRect();
+    bar.style.left = `${rect.left + move[0]}px`;
+    bar.style.top = `${rect.top + move[1]}px`;
+    clampToolbarPosition(true);
+  }
+  win.addEventListener('pointermove', event => {
+    if (!draggingToolbar || event.pointerId !== draggingToolbar.pointerId) return;
+    bar.style.left = `${event.clientX - draggingToolbar.offsetX}px`;
+    bar.style.top = `${event.clientY - draggingToolbar.offsetY}px`;
+    clampToolbarPosition(false);
+  });
+  const stopToolbarDrag = (event: PointerEvent): void => {
+    if (!draggingToolbar || event.pointerId !== draggingToolbar.pointerId) return;
+    draggingToolbar = undefined;
+    root.classList.remove('pins-bar-dragging');
+    clampToolbarPosition(true);
+  };
+  win.addEventListener('pointerup', stopToolbarDrag);
+  win.addEventListener('pointercancel', stopToolbarDrag);
+
+  let savedToolbarPosition: { x: number; y: number } | undefined;
+  try {
+    const stored = JSON.parse(toolbarStore.getItem(toolbarPositionKey) ?? 'null') as { x?: unknown; y?: unknown } | null;
+    if (stored && typeof stored.x === 'number' && Number.isFinite(stored.x) && typeof stored.y === 'number' && Number.isFinite(stored.y)) {
+      savedToolbarPosition = { x: stored.x, y: stored.y };
+      bar.style.left = `${stored.x}px`;
+      bar.style.top = `${stored.y}px`;
+      bar.style.right = 'auto';
+      bar.style.bottom = 'auto';
+    }
+  } catch { /* Ignore malformed saved positions. */ }
+
   bar.append(
+    dragHandle,
     modeBtns.click,
     modeBtns.lasso,
-    h(doc, 'button', { class: 'pins-tool-btn', title: 'Add a page comment', onclick: () => openCommentDialog({ kind: 'screen' }) }, toolbarIcon(doc, 'comment'), h(doc, 'span', {}, 'Comment')),
-    h(doc, 'button', { class: 'pins-tool-btn', title: 'Open review pins', onclick: () => showList() }, toolbarIcon(doc, 'list'), h(doc, 'span', {}, 'Pins')),
-    h(doc, 'button', { class: 'pins-tool-btn', title: 'Refresh pins', onclick: () => void refresh() }, toolbarIcon(doc, 'refresh'), h(doc, 'span', {}, 'Refresh')),
-    status,
+    commentButton,
+    listButton,
+    refreshButton,
+    pinNavigator,
+    themeButton,
   );
   doc.head.append(style);
   doc.body.append(root);
+  if (savedToolbarPosition) clampToolbarPosition(true);
+  win.addEventListener('resize', () => {
+    if (bar.style.left && bar.style.top) clampToolbarPosition(true);
+  });
 
   function setMode(next: Mode): void {
     mode = next;
@@ -643,16 +931,38 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
 
   function targetForPin(pin: Pin): Target {
     const els = placed.find(p => p.pin.id === pin.id)?.els ?? [];
-    if (pin.kind === 'element' && els[0]) return { kind: 'element', el: els[0] };
-    if (pin.kind === 'lasso' && pin.lasso) return { kind: 'lasso', els, outline: pin.lasso.outline };
-    return { kind: 'screen' };
+    if (pin.kind === 'element' && els[0]) return { kind: 'element', el: els[0], pinId: pin.id };
+    if (pin.kind === 'lasso' && pin.lasso) return { kind: 'lasso', els, outline: pin.lasso.outline, pinId: pin.id };
+    return { kind: 'screen', pinId: pin.id };
   }
 
   function handlePinMarker(pin: Pin): void {
-    const keepThreadOpen = activeThreadPinId !== null && !panel.hidden;
+    activeToolbarPinId = pin.id;
+    const preservePanel = !panel.hidden;
+    const listIsOpen = preservePanel && panel.classList.contains('pins-list-panel');
+    const keepThreadOpen = activeThreadPinId !== null && preservePanel;
     if (keepThreadOpen) showThread(pin);
     revealPin(pin);
-    showSelectionToolbar(targetForPin(pin), keepThreadOpen);
+    showSelectionToolbar(targetForPin(pin), preservePanel);
+    if (listIsOpen) {
+      win.setTimeout(() => {
+        const row = [...panel.querySelectorAll<HTMLElement>('.pins-row')]
+          .find(candidate => candidate.dataset.pinId === pin.id);
+        if (row && typeof row.scrollIntoView === 'function') {
+          row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }, 0);
+    }
+    setStatus(summary());
+  }
+
+  function navigatePin(direction: -1 | 1): void {
+    if (!placed.length) return;
+    const current = placed.findIndex(item => item.pin.id === activeToolbarPinId);
+    const index = current < 0
+      ? direction > 0 ? 0 : placed.length - 1
+      : (current + direction + placed.length) % placed.length;
+    handlePinMarker(placed[index].pin);
   }
 
   async function rescan(): Promise<void> {
@@ -683,6 +993,9 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
         }
         placed.push({ pin, els });
       }
+      if (activeToolbarPinId && !placed.some(item => item.pin.id === activeToolbarPinId)) activeToolbarPinId = null;
+      previousPinButton.disabled = placed.length === 0;
+      nextPinButton.disabled = placed.length === 0;
       renderMarkers();
       setStatus(summary());
     } finally {
@@ -762,6 +1075,8 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
   }
 
   function showThread(pin: Pin): void {
+    activeToolbarPinId = pin.id;
+    setStatus(summary());
     if (cancelActive) cancelActive();
     else clearFloatingToolbar();
     composing = false;
@@ -859,7 +1174,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
       void call('POST', '/api/read', { pinId: pin.id }).catch(() => undefined);
     }
     openPanel(
-      head(`${pin.kind} pin`),
+      head(`${pin.kind} pin`, true),
       h(doc, 'div', { class: 'pins-panel-actions' },
         h(doc, 'button', { class: 'pins-link', onclick: () => showList() }, '← All pins'),
         h(doc, 'button', { class: 'pins-link pins-share-link', title: 'Copy a link to this pin', onclick: () => void sharePin(pin.id) }, toolbarIcon(doc, 'share'), 'Share')),
@@ -875,52 +1190,98 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     }, 0);
   }
 
-  function showList(): void {
-    if (cancelActive) cancelActive();
-    else clearFloatingToolbar();
-    composing = false;
-    cancelActive = undefined;
+  function showList(preserveToolbar = false): void {
+    if (!preserveToolbar) {
+      if (cancelActive) cancelActive();
+      else clearFloatingToolbar();
+      composing = false;
+      cancelActive = undefined;
+    }
     activeThreadPinId = null;
     const rows = pins.map((pin, i) => {
       const uid = me?.userId;
       const unread = uid === undefined ? 0 : pin.comments.filter(c => isUnread(c, uid)).length;
       const isStale = stale.includes(pin);
+      const focus = (): void => {
+        activeToolbarPinId = pin.id;
+        revealPin(pin);
+        showSelectionToolbar(targetForPin(pin), true);
+        setStatus(summary());
+      };
       const view = (): void => {
+        activeToolbarPinId = pin.id;
         showThread(pin);
         revealPin(pin);
         showSelectionToolbar(targetForPin(pin), true);
       };
       const listChildren = new Map<string | null, PinComment[]>();
-      for (const comment of [...pin.comments].sort((a, b) => Date.parse(a.created) - Date.parse(b.created))) {
+      const sortedComments = [...pin.comments].sort((a, b) => Date.parse(a.created) - Date.parse(b.created));
+      const commentsById = new Map(sortedComments.map(comment => [comment.id, comment]));
+      for (const comment of sortedComments) {
         const comments = listChildren.get(comment.parent) ?? [];
         comments.push(comment);
         listChildren.set(comment.parent, comments);
       }
-      const renderListComment = (comment: PinComment, depth = 0): HTMLElement => h(doc, 'div', {
-        class: 'pins-list-comment', style: `margin-left:${Math.min(depth, 5) * 12}px`,
+      const roots = sortedComments.filter(comment => comment.parent === null || !commentsById.has(comment.parent));
+      const preview: { comment: PinComment; depth: number; latest: boolean }[] = [];
+      for (const comment of roots) {
+        if (preview.length >= 3) break;
+        preview.push({ comment, depth: 0, latest: false });
+        for (const child of listChildren.get(comment.id) ?? []) {
+          if (preview.length >= 3) break;
+          preview.push({ comment: child, depth: 1, latest: false });
+        }
+      }
+      const latestComment = [...pin.comments].sort((a, b) =>
+        Date.parse(b.updatedAt || b.created) - Date.parse(a.updatedAt || a.created)
+        || Date.parse(b.created) - Date.parse(a.created))[0];
+      if (latestComment && !preview.some(item => item.comment.id === latestComment.id)) {
+        let depth = 0;
+        let parent = latestComment.parent;
+        const visited = new Set<string>([latestComment.id]);
+        while (parent && commentsById.has(parent) && !visited.has(parent)) {
+          visited.add(parent);
+          depth++;
+          parent = commentsById.get(parent)?.parent ?? null;
+        }
+        const latest = { comment: latestComment, depth: Math.min(depth, 1), latest: true };
+        if (preview.length < 3) preview.push(latest);
+        else preview[2] = latest;
+      }
+      const renderListComment = ({ comment, depth, latest }: { comment: PinComment; depth: number; latest: boolean }): HTMLElement => h(doc, 'div', {
+        class: `pins-list-comment${depth ? ' reply' : ''}${latest ? ' latest' : ''}`,
       },
         h(doc, 'div', { class: 'pins-list-meta' }, h(doc, 'strong', {}, nameOf(comment.author)), h(doc, 'span', {}, new Date(comment.created).toLocaleString())),
-        h(doc, 'div', { class: 'pins-list-body' }, comment.body),
-        ...(listChildren.get(comment.id) ?? []).map(child => renderListComment(child, depth + 1)));
+        h(doc, 'div', { class: 'pins-list-body' }, comment.body));
+      const hasMore = preview.length < pin.comments.length;
       const commentList = pin.comments.length
-        ? h(doc, 'div', { class: 'pins-list-comments' }, ...(listChildren.get(null) ?? []).map(comment => renderListComment(comment)))
+        ? h(doc, 'div', { class: 'pins-list-comments' }, ...preview.map(renderListComment), hasMore ? h(doc, 'button', { class: 'pins-link pins-view-more', type: 'button', onclick: view }, 'View more') : '')
         : h(doc, 'div', { class: 'pins-list-comments pins-small' }, pin.text || 'No comments yet.');
-      return h(doc, 'div', { class: 'pins-row' },
-        h(doc, 'button', { class: 'pins-row-main', onclick: view, 'aria-label': `Open pin ${i + 1}` },
+      return h(doc, 'div', {
+        class: 'pins-row', role: 'group', 'aria-label': `Pin ${i + 1}`, 'data-pin-id': pin.id,
+        onclick: (event: MouseEvent) => {
+          const target = event.target as Element | null;
+          if (target?.closest('button, a')) return;
+          focus();
+        },
+      },
+        h(doc, 'button', { class: 'pins-row-main', type: 'button', onclick: focus, 'aria-label': `Focus pin ${i + 1} on page` },
           h(doc, 'div', { class: 'pins-row-top' },
             h(doc, 'span', { class: 'pins-row-index' }, String(i + 1)),
             h(doc, 'span', { class: 'pins-row-title' }, `${pin.kind === 'screen' ? 'Page comment' : pin.kind === 'lasso' ? 'Selection comment' : 'Element comment'}`),
             h(doc, 'span', { class: `pins-pill ${pin.status}` }, pin.status),
             isStale ? h(doc, 'span', { class: 'pins-pill stale' }, 'Stale') : '',
           ),
-          h(doc, 'div', { class: 'pins-row-route' }, `${pin.route}${unread ? ` · ${unread} new` : ''}`),
-          commentList),
+          h(doc, 'div', { class: 'pins-row-route' }, `${pin.route}${unread ? ` · ${unread} new` : ''}`)),
+        commentList,
         h(doc, 'div', { class: 'pins-row-actions' },
           h(doc, 'button', { class: 'pins-link', onclick: view }, 'View'),
           pin.status === 'open' ? h(doc, 'button', { class: 'pins-link', onclick: () => void updatePinStatus(pin, 'resolved', true) }, 'Mark resolved') : '',
           h(doc, 'button', { class: 'pins-icon-btn pins-row-share', title: 'Copy a link to this pin', 'aria-label': 'Share pin', onclick: () => void sharePin(pin.id) }, toolbarIcon(doc, 'share'))));
     });
-    openPanel(head('Review pins'), h(doc, 'p', { class: 'pins-dialog-intro pins-list-intro' }, `${pins.length} ${pins.length === 1 ? 'item' : 'items'} · Select a pin to open its thread and jump to the page element.`), ...rows, ...(rows.length ? [] : [h(doc, 'div', { class: 'pins-empty' }, 'Nothing here yet. Select an element or add a page comment to start a review.') ]));
+    openPanel(head('Review pins', true, true), h(doc, 'p', { class: 'pins-dialog-intro pins-list-intro' }, `${pins.length} ${pins.length === 1 ? 'item' : 'items'} · Click an item to focus it; choose View to open its thread.`), ...rows, ...(rows.length ? [] : [h(doc, 'div', { class: 'pins-empty' }, 'Nothing here yet. Select an element or add a page comment to start a review.') ]), h(doc, 'div', { class: 'pins-list-bottom-space', 'aria-hidden': 'true' }));
+    restoreListPanelGeometry();
+    clampListPanel(true);
   }
 
   // ---- identity ----
@@ -983,9 +1344,15 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     placeFloatingToolbar();
   }
 
-  function showSelectionToolbar(t: Target, preserveThread = false): void {
-    const keepThreadOpen = preserveThread && activeThreadPinId !== null && !panel.hidden;
-    if (keepThreadOpen) {
+  function showSelectionToolbar(t: Target, preservePanel = false): void {
+    if (!t.pinId && t.kind === 'element') {
+      const selectedElement = t.el;
+      const existing = [...placed].reverse().find(item => item.els.some(el => el === selectedElement));
+      if (existing) t = { ...t, pinId: existing.pin.id };
+    }
+    if (t.pinId) activeToolbarPinId = t.pinId;
+    const keepPanelOpen = preservePanel && !panel.hidden;
+    if (keepPanelOpen) {
       clearFloatingToolbar();
       cancelActive = undefined;
     } else closePanel();
@@ -993,13 +1360,17 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     formatAnchor = t.kind === 'element' ? t.el : t.kind === 'lasso' ? t.els[0] : null;
     const controls = h(doc, 'div', { class: 'pins-selection-toolbar', role: 'toolbar', 'aria-label': 'Selected content actions' },
       h(doc, 'span', { class: 'pins-selection-label' }, t.kind === 'element' ? 'Selected element' : t.kind === 'lasso' ? 'Selected area' : 'This page'),
-      h(doc, 'button', { class: 'pins-btn', onclick: () => openCommentDialog(t) }, 'Comment'),
-      t.kind === 'element' ? h(doc, 'button', { class: 'pins-btn primary', onclick: () => showEditToolbar(t) }, t.el.children.length === 0 ? 'Edit text' : 'Edit style') : '',
+      h(doc, 'button', { class: 'pins-btn', type: 'button', title: 'Open issue list', 'aria-label': 'Open issue list', onclick: () => showList(true) }, toolbarIcon(doc, 'list')),
+      h(doc, 'button', { class: 'pins-btn', type: 'button', title: 'Comment on this selection', 'aria-label': 'Comment on this selection', onclick: () => openCommentDialog(t) }, toolbarIcon(doc, 'comment')),
+      t.kind === 'element' ? h(doc, 'button', {
+        class: 'pins-btn primary', type: 'button', title: t.el.children.length === 0 ? 'Edit text' : 'Edit style',
+        'aria-label': t.el.children.length === 0 ? 'Edit text' : 'Edit style', onclick: () => showEditToolbar(t),
+      }, toolbarIcon(doc, 'edit')) : '',
     );
     formatToolbar = controls;
     root.append(controls);
     watchToolbarPosition();
-    cancelActive = keepThreadOpen ? () => { clearFloatingToolbar(); composing = false; cancelActive = undefined; } : closePanel;
+    cancelActive = keepPanelOpen ? () => { clearFloatingToolbar(); composing = false; cancelActive = undefined; } : closePanel;
   }
 
   function showEditToolbar(t: Extract<Target, { kind: 'element' }>): void {
@@ -1167,14 +1538,15 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     if (!(await ensureMe())) return false;
     try {
       const originalText = edits.find(e => e.property === 'text')?.from;
-      const data = await capturePin(t, originalText);
+      const data = t.pinId ? undefined : await capturePin(t, originalText);
       const items: { body: string; edit?: Edit }[] = [];
       if (text) items.push({ body: text });
       for (const e of edits) items.push({ body: `${e.property}: ${e.from} → ${e.to}`, edit: e });
-      let pinId: string | undefined;
-      for (const [i, item] of items.entries()) {
-        const res = await call('POST', '/api/comments', i === 0 ? { ...item, pin: data } : { ...item, pinId });
-        pinId = res.pinId;
+      let pinId: string | undefined = t.pinId;
+      for (const item of items) {
+        const payload = pinId ? { ...item, pinId } : { ...item, pin: data };
+        const res = await call('POST', '/api/comments', payload);
+        pinId = res.pinId ?? pinId;
       }
       closePanel();
       await refresh();
@@ -1224,7 +1596,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
     const el = e.target as Element;
     el.classList.remove('pins-hover');
     setMode('off');
-    showSelectionToolbar({ kind: 'element', el }, activeThreadPinId !== null);
+    showSelectionToolbar({ kind: 'element', el }, !panel.hidden);
   }, true);
 
   doc.addEventListener('keydown', e => {
@@ -1254,7 +1626,7 @@ export async function mountOverlay(opts: OverlayOptions): Promise<void> {
       setStatus('Nothing sits fully inside that outline.');
       return;
     }
-    showSelectionToolbar({ kind: 'lasso', els: inside, outline: o });
+    showSelectionToolbar({ kind: 'lasso', els: inside, outline: o }, !panel.hidden);
   }
 
   // ---- screenshots (answer requests from the CLI) ----

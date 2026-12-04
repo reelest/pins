@@ -55,6 +55,21 @@ test('with no token, the toolbar does not appear', async () => {
   }
 });
 
+test('the Option+Shift+P shortcut works when macOS reports the Option symbol', async () => {
+  const dom = page(pricingHtml(), '');
+  await mountOn(dom, 'http://localhost:8787');
+
+  dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
+    altKey: true,
+    shiftKey: true,
+    key: '∏',
+    code: 'KeyP',
+    bubbles: true,
+  }));
+
+  assert.ok(dom.window.document.getElementById('pins-token-gate'));
+});
+
 test('a token in the URL is stored for the tab and removed from the address bar', async () => {
   const h = await harness();
   try {

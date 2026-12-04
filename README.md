@@ -116,11 +116,11 @@ Room tokens are bearer secrets; anyone who has one can access that room. A third
 To publish the CLI and browser SDK together, install `@reelest/pins` or use its version-pinned browser bundle from an npm CDN:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@reelest/pins@0.2.0/dist/pins.js"
+<script src="https://cdn.jsdelivr.net/npm/@reelest/pins@0.2.1/dist/pins.js"
         data-server="https://pins.example.com"></script>
 ```
 
-The bundle is also available through UNPKG at `https://unpkg.com/@reelest/pins@0.2.0/dist/pins.js`. Pin an explicit package version in production. Publishing to npm does not automatically add the package to cdnjs; cdnjs has a separate package submission process.
+The bundle is also available through UNPKG at `https://unpkg.com/@reelest/pins@0.2.1/dist/pins.js`. Pin an explicit package version in production. Publishing to npm does not automatically add the package to cdnjs; cdnjs has a separate package submission process.
 
 ## Development
 
