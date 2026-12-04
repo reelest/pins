@@ -1,6 +1,6 @@
 # pins
 
-`@owareoro/pins` is a review and feedback tool for plain HTML sites. Reviewers use a browser overlay to select an element or the page, leave threaded comments, and make simple text or style edits. Each pin and its conversation are stored as JSON. Agents use the `pins` CLI to sync feedback, inspect a pin, check its page match, make code changes, and reply.
+`@reelest/pins` is a review and feedback tool for plain HTML sites. Reviewers use a browser overlay to select an element or the page, leave threaded comments, and make simple text or style edits. Each pin and its conversation are stored as JSON. Agents use the `pins` CLI to sync feedback, inspect a pin, check its page match, make code changes, and reply.
 
 The reusable agent workflow is in [`skills/pins/SKILL.md`](skills/pins/SKILL.md). It is included in the npm package so a project can copy it into its agent skills directory.
 
@@ -28,7 +28,7 @@ node dist/server/main.js init
 node dist/server/main.js serve --port 8787
 ```
 
-After publishing, the same commands are available as `pins-server init` and `pins-server serve` after `npm install -g @owareoro/pins`.
+After publishing, the same commands are available as `pins-server init` and `pins-server serve` after `npm install -g @reelest/pins`.
 
 Copy `.pinsrc.example` to `.pinsrc`, set its `token` to the room token and `site` to the website's local URL, then register a member:
 
@@ -113,14 +113,14 @@ The protocol is room-scoped. A room has an opaque token, members, and pins. Init
 
 Room tokens are bearer secrets; anyone who has one can access that room. A third-party room provider can issue an ingestion URL and room token using its own signup and room-creation policies, while implementing this same room-scoped API contract. The reference server intentionally has no public provider signup or room-creation endpoint.
 
-To publish the CLI and browser SDK together, install `@owareoro/pins` or use its version-pinned browser bundle from an npm CDN:
+To publish the CLI and browser SDK together, install `@reelest/pins` or use its version-pinned browser bundle from an npm CDN:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@owareoro/pins@0.2.0/dist/pins.js"
+<script src="https://cdn.jsdelivr.net/npm/@reelest/pins@0.2.0/dist/pins.js"
         data-server="https://pins.example.com"></script>
 ```
 
-The bundle is also available through UNPKG at `https://unpkg.com/@owareoro/pins@0.2.0/dist/pins.js`. Pin an explicit package version in production. Publishing to npm does not automatically add the package to cdnjs; cdnjs has a separate package submission process.
+The bundle is also available through UNPKG at `https://unpkg.com/@reelest/pins@0.2.0/dist/pins.js`. Pin an explicit package version in production. Publishing to npm does not automatically add the package to cdnjs; cdnjs has a separate package submission process.
 
 ## Development
 
@@ -155,4 +155,4 @@ If the bundle comes from jsDelivr or UNPKG, use that CDN's origin in `script-src
 
 ## npm releases
 
-`.github/workflows/publish.yml` publishes `@owareoro/pins` when a GitHub release is published. It uses npm Trusted Publishing through GitHub Actions OIDC and does not need an npm token secret. Configure the npm package's trusted publisher with the exact GitHub owner, repository, and workflow filename `publish.yml`, and set `repository.url` to that exact GitHub repository in `package.json`. Trusted publishing needs npm 11.5.1+ and Node 22.14+; the workflow installs npm 11 on Node 24. npm requires a package to exist before its trusted publisher can be configured. If `@owareoro/pins` does not exist yet, publish its first version manually from an authenticated npm session, configure the trusted publisher, then use the workflow for later releases. [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)
+`.github/workflows/publish.yml` publishes `@reelest/pins` when a GitHub release is published. It uses npm Trusted Publishing through GitHub Actions OIDC and does not need an npm token secret. Configure the npm package's trusted publisher with the exact GitHub owner, repository, and workflow filename `publish.yml`, and set `repository.url` to that exact GitHub repository in `package.json`. Trusted publishing needs npm 11.5.1+ and Node 22.14+; the workflow installs npm 11 on Node 24. npm requires a package to exist before its trusted publisher can be configured. If `@reelest/pins` does not exist yet, publish its first version manually from an authenticated npm session, configure the trusted publisher, then use the workflow for later releases. [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)
