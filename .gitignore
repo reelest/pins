@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.pins/
+.pinsrc
+pins-server.json
+.wrangler/
+/wrangler.toml
+.env*
+.dev.vars*
+.pins-initial-rooms.json
+.pins-secrets.json

@@ -1,0 +1,44 @@
+{
+  "name": "@owareoro/pins",
+  "version": "0.2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/reelest/pins.git"
+  },
+  "files": [
+    "dist/cli/",
+    "dist/core/",
+    "dist/node/",
+    "dist/server/",
+    "dist/pins.js",
+    "skills/pins/",
+    "README.md"
+  ],
+  "unpkg": "dist/pins.js",
+  "jsdelivr": "dist/pins.js",
+  "publishConfig": {
+    "access": "public"
+  },
+  "bin": {
+    "pins": "dist/cli/index.js",
+    "pins-server": "dist/server/main.js"
+  },
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit",
+    "build:tsc": "tsc -p .",
+    "build:browser": "esbuild src/browser.ts --bundle --format=iife --target=es2022 --outfile=dist/pins.js",
+    "build": "npm run build:tsc && npm run build:browser",
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "prepublishOnly": "npm test"
+  },
+  "peerDependencies": { "playwright": ">=1.40.0" },
+  "peerDependenciesMeta": { "playwright": { "optional": true } },
+  "devDependencies": {
+    "@types/jsdom": "^21.1.6",
+    "@types/node": "^20.11.0",
+    "esbuild": "^0.20.0",
+    "jsdom": "^24.0.0",
+    "typescript": "^5.4.0"
+  },
+  "engines": { "node": ">=18" }
+}

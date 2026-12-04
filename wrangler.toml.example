@@ -1,0 +1,26 @@
+name = "pins"
+main = "src/cloudflare/worker.ts"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+[[routes]]
+pattern = "pins.example.com"
+custom_domain = true
+
+# dist/pins.js is imported as text by the worker. Run `npm run build` first.
+[[rules]]
+type = "Text"
+globs = ["**/dist/pins.js"]
+
+[[durable_objects.bindings]]
+name = "PINS_ROOM"
+class_name = "PinsRoom"
+
+[[r2_buckets]]
+binding = "PINS_BUCKET"
+bucket_name = "pins-data"
+preview_bucket_name = "pins-data-preview"
+
+[[migrations]]
+tag = "v1"
+new_classes = ["PinsRoom"]
